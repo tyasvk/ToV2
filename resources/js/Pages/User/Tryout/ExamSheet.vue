@@ -282,8 +282,11 @@ const formatTime = (seconds) => {
                         </div>
 
                         <div v-if="currentQuestion" class="p-4 sm:p-5 md:p-6 text-left flex-1 flex flex-col">
-                            <div v-if="currentQuestion?.image" class="mb-5 rounded-lg overflow-hidden border border-slate-200 max-w-full sm:max-w-sm mx-auto shadow-sm">
-                                <img :src="'/storage/' + currentQuestion.image" class="w-full h-auto bg-slate-50 p-1" alt="Gambar Soal">
+                            <!-- Gambar Utama Soal: rasio asli terjaga & ukuran dibatasi rapi di mobile maupun desktop -->
+                            <div v-if="currentQuestion?.image" class="mb-5 rounded-lg overflow-hidden border border-slate-200 w-fit max-w-full mx-auto shadow-sm bg-slate-50 p-1.5">
+                                <img :src="'/storage/' + currentQuestion.image" 
+                                     class="w-auto h-auto max-w-[280px] max-h-56 sm:max-w-[300px] sm:max-h-60 md:max-w-[340px] md:max-h-64 object-contain mx-auto block" 
+                                     alt="Gambar Soal">
                             </div>
 
                             <div id="question-content" class="text-xs sm:text-sm leading-relaxed text-slate-700 font-normal whitespace-pre-wrap select-none html-content" 
@@ -307,9 +310,10 @@ const formatTime = (seconds) => {
                                         <!-- OPSI MENGGUNAKAN v-html KARENA DARI EDITOR (MENDUKUNG LATEX & HTML) -->
                                         <div v-if="option" class="text-xs sm:text-sm font-normal text-slate-600 leading-relaxed html-content" v-html="option"></div>
                                         
-                                        <div v-if="currentQuestion?.option_images && currentQuestion.option_images[key]" class="mt-2">
+                                        <!-- Gambar Pilihan Jawaban: ringkas di mobile & proporsional di desktop -->
+                                        <div v-if="currentQuestion?.option_images && currentQuestion.option_images[key]" class="mt-1.5 w-fit">
                                             <img :src="'/storage/' + currentQuestion.option_images[key]" 
-                                                 class="max-h-24 sm:max-h-32 object-contain rounded border border-slate-200 bg-white p-1 shadow-sm" 
+                                                 class="w-auto h-auto max-w-[100px] max-h-16 sm:max-w-[120px] sm:max-h-20 md:max-w-[140px] md:max-h-24 object-contain rounded border border-slate-200 bg-white p-1 shadow-sm" 
                                                  alt="Gambar Opsi">
                                         </div>
                                     </div>
@@ -375,13 +379,42 @@ const formatTime = (seconds) => {
     display: inline;
 }
 .html-content :deep(img) {
-    max-height: 120px;
-    width: auto;
+    width: auto !important;
+    height: auto !important;
+    max-width: min(100%, 100px);
+    max-height: 4rem; /* 64px di mobile */
+    object-fit: contain;
     border-radius: 6px;
     display: inline-block;
     vertical-align: middle;
     margin-top: 4px;
     margin-bottom: 4px;
+}
+
+@media (min-width: 768px) {
+    .html-content :deep(img) {
+        max-width: min(100%, 140px);
+        max-height: 6rem; /* 96px di desktop */
+    }
+}
+
+/* Gambar di dalam konten soal (QuillEditor): ukuran pas di mobile & tidak kebesaran di desktop */
+#question-content.html-content :deep(img) {
+    width: auto !important;
+    height: auto !important;
+    max-width: min(100%, 280px);
+    max-height: 14rem; /* 224px di mobile */
+    object-fit: contain;
+    display: block;
+    margin: 8px auto;
+    border-radius: 6px;
+}
+
+@media (min-width: 768px) {
+    #question-content.html-content :deep(img) {
+        max-width: min(100%, 340px);
+        max-height: 16rem; /* 256px di desktop */
+    }
 }
 
 .custom-scrollbar::-webkit-scrollbar { width: 4px; height: 4px; }

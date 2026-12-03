@@ -55,6 +55,33 @@ const getUserAnswer = (question) => {
     return null;
 };
 
+// --- HELPER GAMBAR OPSI (ANTISIPASI JSON STRING, HURUF BESAR/KECIL, & PREFIX STORAGE) ---
+const getOptionImage = (q, key) => {
+    if (!q || !q.option_images || !key) return null;
+
+    let images = q.option_images;
+    if (typeof images === 'string') {
+        try {
+            images = JSON.parse(images);
+        } catch (e) {
+            return null;
+        }
+    }
+
+    if (typeof images !== 'object' || images === null) return null;
+
+    const kLow = String(key).trim().toLowerCase();
+    const kUp = String(key).trim().toUpperCase();
+    const path = images[key] || images[kLow] || images[kUp];
+
+    if (!path || typeof path !== 'string') return null;
+
+    if (path.startsWith('http://') || path.startsWith('https://') || path.startsWith('/storage/')) {
+        return path;
+    }
+    return `/storage/${path.replace(/^\/+/, '')}`;
+};
+
 // --- 2. LOGIC MODIFIED UNTUK PENGECEKAN JAWABAN ---
 const checkAnswer = (q, key = null) => {
     const userAns = getUserAnswer(q);
@@ -166,7 +193,6 @@ const getOptionClass = (key) => {
     if (isTKP.value) {
         const point = getTkpPoint(q, key);
         if (isUserKey) {
-            // Hijau jika poin = 5, Merah jika kurang dari 5
             return point == 5 ? 'bg-emerald-50 border-emerald-400 shadow-[0_2px_8px_rgba(16,185,129,0.15)]' : 'bg-rose-50 border-rose-400 shadow-[0_2px_8px_rgba(244,63,94,0.15)]';
         }
         return 'bg-white border-slate-200';
@@ -210,7 +236,6 @@ const getSidebarClass = (index) => {
     const isTkpQ = q?.type?.toUpperCase() === 'TKP' || q?.category?.toUpperCase() === 'TKP';
     if (isTkpQ) {
         const ans = getUserAnswer(q);
-        // Hijau jika poin 5, Merah jika poin < 5 (selain 5)
         if (getTkpPoint(q, ans) == 5) return base + 'bg-emerald-100 border-emerald-200 text-emerald-700';
         return base + 'bg-rose-100 border-rose-200 text-rose-700';
     } else {
@@ -283,12 +308,14 @@ const getSidebarClass = (index) => {
                         </div>
 
                         <!-- Gambar Soal -->
-                        <div v-if="currentQuestion?.image" class="mb-5 max-w-sm mx-auto">
-                            <img :src="'/storage/' + currentQuestion.image" class="w-full h-auto rounded-[16px] border border-slate-200 p-1 shadow-sm">
+                        <div v-if="currentQuestion?.image" class="mb-5 rounded-[16px] overflow-hidden border border-slate-200 w-fit max-w-full mx-auto shadow-sm bg-slate-50 p-1.5">
+                            <img :src="'/storage/' + currentQuestion.image" 
+                                 class="w-auto h-auto max-w-[280px] max-h-56 sm:max-w-[300px] sm:max-h-60 md:max-w-[340px] md:max-h-64 object-contain mx-auto block rounded-[12px]" 
+                                 alt="Gambar Soal">
                         </div>
 
                         <!-- Teks Soal -->
-                        <div class="prose prose-slate max-w-none text-[15px] sm:text-[16px] text-slate-800 font-medium leading-relaxed mb-6 whitespace-pre-wrap" v-html="currentQuestion?.content"></div>
+                        <div class="prose prose-slate max-w-none question-content text-[15px] sm:text-[16px] text-slate-800 font-medium leading-relaxed mb-6 whitespace-pre-wrap" v-html="currentQuestion?.content"></div>
 
                         <!-- Opsi Jawaban -->
                         <div class="space-y-3">
@@ -301,8 +328,18 @@ const getSidebarClass = (index) => {
                                     {{ key.toUpperCase() }}
                                 </div>
                                 
-                                <div class="flex-1">
-                                    <div class="text-[13px] sm:text-[14px] text-slate-700 leading-relaxed font-medium pt-1 pr-16" v-html="option"></div>
+                                <div class="flex-1 flex flex-col">
+                                    <div v-if="option" 
+                                         class="text-[13px] sm:text-[14px] text-slate-700 leading-relaxed font-medium pt-1 option-content" 
+                                         :class="isTKP ? 'pr-14' : ''"
+                                         v-html="option"></div>
+                                    
+                                    <!-- Gambar Opsi Jawaban -->
+                                    <div v-if="getOptionImage(currentQuestion, key)" class="mt-2 w-fit">
+                                        <img :src="getOptionImage(currentQuestion, key)" 
+                                             class="w-auto h-auto max-w-[100px] max-h-16 sm:max-w-[120px] sm:max-h-20 md:max-w-[140px] md:max-h-24 object-contain rounded-[10px] border border-slate-200 bg-white p-1 shadow-sm" 
+                                             alt="Gambar Opsi">
+                                    </div>
                                     
                                     <!-- Badge Keterangan di Bawah Opsi -->
                                     <div class="mt-2.5 flex flex-wrap gap-1.5 items-center">
@@ -336,7 +373,7 @@ const getSidebarClass = (index) => {
                             <h3 class="font-bold text-slate-900 text-[16px] tracking-tight">Pembahasan Detail</h3>
                         </div>
                         
-                        <div v-if="currentQuestion?.explanation" class="prose prose-sm max-w-none text-[13px] sm:text-[14px] text-slate-700 leading-relaxed font-medium whitespace-pre-wrap" v-html="currentQuestion.explanation"></div>
+                        <div v-if="currentQuestion?.explanation" class="prose prose-sm max-w-none explanation-content text-[13px] sm:text-[14px] text-slate-700 leading-relaxed font-medium whitespace-pre-wrap" v-html="currentQuestion.explanation"></div>
                         <div v-else class="text-[13px] text-slate-500 italic font-medium">Pembahasan belum tersedia untuk soal ini.</div>
                     </div>
                 </div>
@@ -446,13 +483,74 @@ const getSidebarClass = (index) => {
     </div>
 </template>
 
-<style>
+<style scoped>
 /* Reset Prose untuk HTML dari Backend */
-.prose p { margin-bottom: 0.75em; }
-.prose p:last-child { margin-bottom: 0; }
-.prose img { max-width: 100%; height: auto; border-radius: 12px; margin: 10px 0; }
-.prose ul { list-style-type: disc; padding-left: 1.5em; margin-bottom: 0.75em; }
-.prose ol { list-style-type: decimal; padding-left: 1.5em; margin-bottom: 0.75em; }
+.prose :deep(p) { margin-bottom: 0.75em; }
+.prose :deep(p:last-child) { margin-bottom: 0; }
+.prose :deep(ul) { list-style-type: disc; padding-left: 1.5em; margin-bottom: 0.75em; }
+.prose :deep(ol) { list-style-type: decimal; padding-left: 1.5em; margin-bottom: 0.75em; }
+
+/* Gambar di dalam Teks Soal */
+.question-content :deep(img) {
+    width: auto !important;
+    height: auto !important;
+    max-width: min(100%, 280px);
+    max-height: 14rem;
+    object-fit: contain;
+    display: block;
+    margin: 10px auto;
+    border-radius: 12px;
+}
+
+@media (min-width: 768px) {
+    .question-content :deep(img) {
+        max-width: min(100%, 340px);
+        max-height: 16rem;
+    }
+}
+
+/* Gambar & Paragraf di dalam Opsi Jawaban */
+.option-content :deep(p) {
+    margin: 0;
+    display: inline;
+}
+.option-content :deep(img) {
+    width: auto !important;
+    height: auto !important;
+    max-width: min(100%, 100px);
+    max-height: 4rem;
+    object-fit: contain;
+    border-radius: 8px;
+    display: inline-block;
+    vertical-align: middle;
+    margin: 4px 0;
+}
+
+@media (min-width: 768px) {
+    .option-content :deep(img) {
+        max-width: min(100%, 140px);
+        max-height: 6rem;
+    }
+}
+
+/* Gambar di dalam Pembahasan */
+.explanation-content :deep(img) {
+    width: auto !important;
+    height: auto !important;
+    max-width: min(100%, 280px);
+    max-height: 14rem;
+    object-fit: contain;
+    display: block;
+    margin: 10px auto;
+    border-radius: 12px;
+}
+
+@media (min-width: 768px) {
+    .explanation-content :deep(img) {
+        max-width: min(100%, 360px);
+        max-height: 18rem;
+    }
+}
 
 /* Custom Scrollbar */
 .custom-scrollbar::-webkit-scrollbar { width: 4px; }

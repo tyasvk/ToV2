@@ -117,7 +117,7 @@ class TryoutController extends Controller
             });
         };
 
-       // --- 1. DATA KATALOG (TO Tersedia yang BELUM dimiliki) ---
+        // --- 1. DATA KATALOG (TO Tersedia yang BELUM dimiliki) ---
         $catalogTryouts = Tryout::query()
             ->with('skbCategory')
             ->where('is_published', true)
@@ -206,7 +206,7 @@ class TryoutController extends Controller
     /**
      * Halaman Gabungan Katalog & Tryout Saya (KHUSUS SKB - Beda Halaman, Fitur Sama Persis)
      */
-public function indexSkb(Request $request)
+    public function indexSkb(Request $request)
     {
         $data = $this->getTryoutCatalogAndOwned($request, 'skb');
 
@@ -1159,9 +1159,38 @@ public function indexSkb(Request $request)
             $selected = $userAnswers[$q->id] ?? null;
             $q->user_answer = $selected; 
             $q->is_correct_user = $selected !== null && strtoupper(trim((string)$selected)) === strtoupper(trim((string)$q->correct_answer));
+
+            // Normalisasi option_images agar selalu berbentuk array dengan key huruf kecil (a-e)
+            $rawOptionImages = is_string($q->option_images) ? json_decode($q->option_images, true) : $q->option_images;
+            $normalizedImages = [];
+            if (is_array($rawOptionImages)) {
+                foreach ($rawOptionImages as $k => $v) {
+                    if (!empty($v)) {
+                        $normalizedImages[strtolower(trim((string)$k))] = $v;
+                    }
+                }
+            }
+            $q->option_images = $normalizedImages;
+
+            // Pastikan key tetap ada di options jika opsi hanya berisi gambar tanpa teks
+            $rawOptions = is_string($q->options) ? json_decode($q->options, true) : ($q->options ?? []);
+            if (is_array($rawOptions)) {
+                foreach ($normalizedImages as $k => $v) {
+                    if (!array_key_exists($k, $rawOptions) && !array_key_exists(strtoupper($k), $rawOptions)) {
+                        $rawOptions[$k] = '';
+                    }
+                }
+                $q->options = $rawOptions;
+            }
+
             return $q;
         });
-        return Inertia::render('User/Tryout/Review', ['attempt' => $attempt, 'questions' => $questions, 'tryout' => $attempt->tryout]);
+
+        return Inertia::render('User/Tryout/Review', [
+            'attempt' => $attempt,
+            'questions' => $questions,
+            'tryout' => $attempt->tryout
+        ]);
     }
 
     public function bundlingIndex()
@@ -1519,7 +1548,7 @@ public function indexSkb(Request $request)
         return response()->json(['valid' => true, 'message' => 'Kode valid.']);
     }
 
-public function showSkb($slug)
+    public function showSkb($slug)
     {
         $user = auth()->user();
         $isPremiumMember = $user->membership_expires_at && now()->lt($user->membership_expires_at);
