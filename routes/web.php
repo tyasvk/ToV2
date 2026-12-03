@@ -165,6 +165,9 @@ Route::middleware(['auth', 'verified', 'role:admin'])->prefix('admin')->name('ad
     Route::post('/users/{user}/add-balance', [UserManagerController::class, 'addBalance'])->name('users.add-balance');
     Route::post('/users/{user}/add-membership', [UserManagerController::class, 'addMembership'])->name('users.add-membership');
 
+    Route::post('/tryouts/{tryout}/questions/reorder', [QuestionManagerController::class, 'reorder'])
+    ->name('admin.tryouts.questions.reorder');
+
     // --- Laporan Soal ---
     Route::get('/question-reports', [\App\Http\Controllers\Admin\QuestionReportController::class, 'index'])->name('question-reports.index');
     Route::patch('/question-reports/{report}/status', [\App\Http\Controllers\Admin\QuestionReportController::class, 'updateStatus'])->name('question-reports.update-status');

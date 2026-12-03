@@ -83,6 +83,55 @@ const isModalOpen = ref(false);
 const fileInput = ref(null);
 const questionImageInput = ref(null);
 
+// --- STATE TAMPILAN LIST VS GRID ---
+const viewMode = ref('list'); // 'list' | 'grid'
+const gridTypeFilter = ref('ALL'); // 'ALL' | 'TWK' | 'TIU' | 'TKP'
+const isReordering = ref(false);
+const reorderSaved = ref(false);
+let reorderSavedTimer = null;
+
+const typeCounts = computed(() => {
+    const counts = { ALL: localQuestions.value.length, TWK: 0, TIU: 0, TKP: 0 };
+    for (const q of localQuestions.value) {
+        const t = (q.type || '').toUpperCase();
+        if (counts[t] !== undefined) counts[t]++;
+    }
+    return counts;
+});
+
+const getPlainSnippet = (html) => {
+    if (!html) return '';
+    return html
+        .replace(/<[^>]*>/g, ' ')
+        .replace(/&nbsp;/g, ' ')
+        .replace(/&amp;/g, '&')
+        .replace(/&lt;/g, '<')
+        .replace(/&gt;/g, '>')
+        .replace(/\s+/g, ' ')
+        .trim();
+};
+
+const hasInlineImage = (html) => {
+    return typeof html === 'string' && /<img\b/i.test(html);
+};
+
+const getTypeBadgeClass = (type) => {
+    const t = (type || '').toUpperCase();
+    if (t === 'TWK') return 'bg-blue-50 text-blue-700 border-blue-200';
+    if (t === 'TIU') return 'bg-emerald-50 text-emerald-700 border-emerald-200';
+    if (t === 'TKP') return 'bg-amber-50 text-amber-700 border-amber-200';
+    if (t === 'SKB') return 'bg-purple-50 text-purple-700 border-purple-200';
+    return 'bg-slate-100 text-slate-700 border-slate-200';
+};
+
+const hasValidKey = (q) => {
+    if (!isSKB.value && q.type === 'TKP') {
+        const scores = q.tkp_scores || {};
+        return ['a', 'b', 'c', 'd', 'e'].some(k => scores[k] !== '' && scores[k] !== null && scores[k] !== undefined);
+    }
+    return Boolean(q.correct_answer);
+};
+
 // --- STATE EDITOR PERTANYAAN & PEMBAHASAN ALA WORD (NON-REACTIVE AGAR TIDAK TERBUNGKUS PROXY VUE) ---
 const editors = {
     question: null,
@@ -458,7 +507,20 @@ const handleImport = (event) => {
 
 const handleDragEnd = () => {
     const ids = localQuestions.value.map(q => q.id);
-    router.patch(route('admin.questions.reorder'), { ids }, { preserveScroll: true });
+    isReordering.value = true;
+    reorderSaved.value = false;
+
+    router.patch(route('admin.questions.reorder'), { ids }, {
+        preserveScroll: true,
+        onFinish: () => {
+            isReordering.value = false;
+            reorderSaved.value = true;
+            if (reorderSavedTimer) clearTimeout(reorderSavedTimer);
+            reorderSavedTimer = setTimeout(() => {
+                reorderSaved.value = false;
+            }, 2500);
+        }
+    });
 };
 
 const form = useForm({
@@ -615,7 +677,7 @@ const toggleAccordion = (id) => { expandedId.value = expandedId.value === id ? n
     <AuthenticatedLayout>
         <div class="max-w-5xl mx-auto py-8 px-4 sm:px-6">
             <!-- Header Halaman -->
-            <div class="bg-white p-6 md:p-8 rounded-2xl border border-slate-200 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-5 mb-8 relative overflow-hidden">
+            <div class="bg-white p-6 md:p-8 rounded-2xl border border-slate-200 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-5 mb-6 relative overflow-hidden">
                 <div class="absolute right-0 top-0 w-64 h-64 bg-indigo-50 rounded-full blur-[60px] pointer-events-none -mr-20 -mt-20"></div>
                 
                 <div class="relative z-10">
@@ -656,12 +718,94 @@ const toggleAccordion = (id) => { expandedId.value = expandedId.value === id ? n
                 </div>
             </div>
 
-            <!-- List Soal -->
+            <!-- Toolbar Switcher Tampilan (List vs Grid) -->
+            <div v-if="localQuestions.length > 0" class="bg-white p-3.5 rounded-2xl border border-slate-200 shadow-sm mb-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div class="flex flex-wrap items-center gap-2">
+                    <div class="inline-flex rounded-xl bg-slate-100 p-1 border border-slate-200/70">
+                        <button
+                            type="button"
+                            @click="viewMode = 'list'"
+                            :class="[
+                                'inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-bold transition',
+                                viewMode === 'list'
+                                    ? 'bg-white text-slate-900 shadow-sm'
+                                    : 'text-slate-500 hover:text-slate-800'
+                            ]"
+                        >
+                            <svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16" />
+                            </svg>
+                            Tampilan List
+                        </button>
+                        <button
+                            type="button"
+                            @click="viewMode = 'grid'"
+                            :class="[
+                                'inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-bold transition',
+                                viewMode === 'grid'
+                                    ? 'bg-white text-indigo-600 shadow-sm'
+                                    : 'text-slate-500 hover:text-slate-800'
+                            ]"
+                        >
+                            <svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M4 5a1 1 0 011-1h4a1 1 0 011 1v4a1 1 0 01-1 1H5a1 1 0 01-1-1V5zM14 5a1 1 0 011-1h4a1 1 0 011 1v4a1 1 0 01-1 1h-4a1 1 0 01-1-1V5zM4 15a1 1 0 011-1h4a1 1 0 011 1v4a1 1 0 01-1 1H5a1 1 0 01-1-1v-4zM14 15a1 1 0 011-1h4a1 1 0 011 1v4a1 1 0 01-1 1h-4a1 1 0 01-1-1v-4z" />
+                            </svg>
+                            Grid Soal (Drag & Drop)
+                        </button>
+                    </div>
+
+                    <!-- Highlight Filter Kategori di Mode Grid (khusus SKD) -->
+                    <div v-if="viewMode === 'grid' && !isSKB" class="flex items-center gap-1 pl-1">
+                        <button
+                            v-for="tab in ['ALL', 'TWK', 'TIU', 'TKP']"
+                            :key="tab"
+                            type="button"
+                            @click="gridTypeFilter = tab"
+                            :class="[
+                                'px-2.5 py-1 rounded-lg text-[11px] font-bold transition border',
+                                gridTypeFilter === tab
+                                    ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
+                                    : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                            ]"
+                        >
+                            {{ tab === 'ALL' ? `Semua (${typeCounts.ALL})` : `${tab} (${typeCounts[tab]})` }}
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Status Penyimpanan Urutan -->
+                <div class="flex items-center gap-2 text-xs">
+                    <span v-if="isReordering" class="inline-flex items-center gap-1.5 text-indigo-600 font-semibold">
+                        <span class="w-3 h-3 border-2 border-indigo-600 border-t-transparent rounded-full animate-spin"></span>
+                        Menyimpan urutan...
+                    </span>
+                    <span v-else-if="reorderSaved" class="inline-flex items-center gap-1 text-emerald-600 font-semibold">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5" viewBox="0 0 20 20" fill="currentColor">
+                            <path fill-rule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clip-rule="evenodd" />
+                        </svg>
+                        Urutan tersimpan
+                    </span>
+                    <span v-else class="text-slate-400 font-medium">
+                        {{ viewMode === 'grid' ? 'Tarik kartu soal untuk menggeser urutan' : 'Tarik ikon garis di kiri untuk menggeser urutan' }}
+                    </span>
+                </div>
+            </div>
+
+            <!-- Kosong -->
             <div v-if="localQuestions.length === 0" class="bg-white rounded-2xl border border-slate-200 p-12 text-center shadow-sm">
                 <p class="text-slate-400 font-medium">Belum ada soal tersedia.</p>
             </div>
 
-            <draggable v-model="localQuestions" item-key="id" handle=".drag-handle" @end="handleDragEnd" ghost-class="opacity-30" class="space-y-4">
+            <!-- MODE 1: TAMPILAN LIST SOAL -->
+            <draggable
+                v-else-if="viewMode === 'list'"
+                v-model="localQuestions"
+                item-key="id"
+                handle=".drag-handle"
+                @end="handleDragEnd"
+                ghost-class="opacity-30"
+                class="space-y-4"
+            >
                 <template #item="{ element: q, index }">
                     <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden transition-all">
                         <div class="px-6 py-4 flex items-center justify-between hover:bg-slate-50/50 transition">
@@ -707,6 +851,117 @@ const toggleAccordion = (id) => { expandedId.value = expandedId.value === id ? n
                             <div v-if="q.explanation" class="mt-4 p-4 rounded-xl bg-white border border-slate-200">
                                 <div class="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1.5">Pembahasan</div>
                                 <div class="text-xs text-slate-700 html-content" v-html="q.explanation"></div>
+                            </div>
+                        </div>
+                    </div>
+                </template>
+            </draggable>
+
+            <!-- MODE 2: TAMPILAN GRID SOAL (DRAG & DROP) -->
+            <draggable
+                v-else
+                v-model="localQuestions"
+                item-key="id"
+                @end="handleDragEnd"
+                ghost-class="grid-drag-ghost"
+                chosen-class="grid-drag-chosen"
+                :animation="180"
+                class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3.5"
+            >
+                <template #item="{ element: q, index }">
+                    <div
+                        :class="[
+                            'group relative bg-white rounded-2xl border p-3.5 flex flex-col justify-between transition-all cursor-grab active:cursor-grabbing select-none shadow-sm hover:shadow-md hover:border-indigo-300',
+                            gridTypeFilter !== 'ALL' && (q.type || '').toUpperCase() !== gridTypeFilter
+                                ? 'opacity-30 border-slate-200'
+                                : 'border-slate-200'
+                        ]"
+                    >
+                        <!-- Bagian Atas Kartu: Grip + Nomor Urut + Tipe -->
+                        <div>
+                            <div class="flex items-center justify-between gap-1.5 mb-2">
+                                <div class="flex items-center gap-1.5">
+                                    <svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5 text-slate-300 group-hover:text-indigo-500 transition shrink-0" viewBox="0 0 20 20" fill="currentColor">
+                                        <path d="M7 2a2 2 0 10.001 4.001A2 2 0 007 2zm0 6a2 2 0 10.001 4.001A2 2 0 007 8zm0 6a2 2 0 10.001 4.001A2 2 0 007 14zm6-8a2 2 0 10-.001-4.001A2 2 0 0013 6zm0 2a2 2 0 10.001 4.001A2 2 0 0013 8zm0 6a2 2 0 10.001 4.001A2 2 0 0013 14z" />
+                                    </svg>
+                                    <span class="inline-flex items-center justify-center h-6 min-w-[1.85rem] px-1.5 rounded-lg bg-slate-900 text-white text-[11px] font-black">
+                                        #{{ index + 1 }}
+                                    </span>
+                                </div>
+
+                                <span
+                                    :class="[
+                                        'text-[10px] font-extrabold px-2 py-0.5 rounded-md border uppercase tracking-wide',
+                                        getTypeBadgeClass(q.type)
+                                    ]"
+                                >
+                                    {{ q.type }}
+                                </span>
+                            </div>
+
+                            <!-- Sub Kategori / Materi -->
+                            <div class="text-[10px] font-semibold text-slate-400 truncate mb-1.5" :title="q.sub_category || 'Umum'">
+                                {{ q.sub_category || 'Umum' }}
+                            </div>
+
+                            <!-- Cuplikan Isi Soal -->
+                            <p class="text-xs text-slate-700 font-medium line-clamp-2 leading-relaxed min-h-[2.4rem]">
+                                {{ getPlainSnippet(q.content) || (q.image || hasInlineImage(q.content) ? '[Soal Berbasis Gambar]' : '(Teks kosong)') }}
+                            </p>
+                        </div>
+
+                        <!-- Bagian Bawah Kartu: Status Gambar/Kunci + Tombol Edit & Hapus -->
+                        <div class="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between gap-1">
+                            <div class="flex items-center gap-1 min-w-0">
+                                <span
+                                    v-if="q.image || hasInlineImage(q.content)"
+                                    class="px-1.5 py-0.5 rounded bg-purple-50 text-purple-700 border border-purple-200 text-[9px] font-bold shrink-0"
+                                    title="Soal memiliki gambar"
+                                >
+                                    IMG
+                                </span>
+
+                                <span
+                                    v-if="!isSKB && q.type === 'TKP'"
+                                    :class="[
+                                        'px-1.5 py-0.5 rounded text-[9px] font-bold truncate',
+                                        hasValidKey(q) ? 'bg-amber-50 text-amber-700' : 'bg-rose-50 text-rose-600'
+                                    ]"
+                                >
+                                    {{ hasValidKey(q) ? 'Skor TKP' : 'Kosong' }}
+                                </span>
+                                <span
+                                    v-else
+                                    :class="[
+                                        'px-1.5 py-0.5 rounded text-[9px] font-bold truncate',
+                                        q.correct_answer ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-600'
+                                    ]"
+                                >
+                                    {{ q.correct_answer ? `Kunci: ${q.correct_answer}` : 'No Kunci' }}
+                                </span>
+                            </div>
+
+                            <div class="flex items-center gap-0.5 shrink-0">
+                                <button
+                                    type="button"
+                                    @click.stop="openEditModal(q)"
+                                    title="Edit soal"
+                                    class="p-1.5 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition"
+                                >
+                                    <svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                        <path stroke-linecap="round" stroke-linejoin="round" d="M15.2 3a2.8 2.8 0 10-4 4L4 14.8V18h3.2l7.2-7.2a2.8 2.8 0 000-4z"/>
+                                    </svg>
+                                </button>
+                                <button
+                                    type="button"
+                                    @click.stop="deleteQuestion(q.id)"
+                                    title="Hapus soal"
+                                    class="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition"
+                                >
+                                    <svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                        <path stroke-linecap="round" stroke-linejoin="round" d="M3 6h18M19 6v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6m3 0V4a2 2 0 012-2h4a2 2 0 012 2v2"/>
+                                    </svg>
+                                </button>
                             </div>
                         </div>
                     </div>
@@ -1198,6 +1453,17 @@ const toggleAccordion = (id) => { expandedId.value = expandedId.value === id ? n
 .html-content-preview :deep(img) {
     max-height: 24px; width: auto; border-radius: 4px;
     display: inline-block; vertical-align: middle; margin: 0 4px;
+}
+
+/* Efek visual saat kartu di Grid ditarik */
+.grid-drag-ghost {
+    opacity: 0.35;
+    border: 2px dashed #6366f1 !important;
+    background-color: #eef2ff !important;
+}
+.grid-drag-chosen {
+    box-shadow: 0 12px 24px -6px rgba(79, 70, 229, 0.25);
+    border-color: #6366f1 !important;
 }
 
 /* Tampilan penuh saat soal dibuka (accordion) */

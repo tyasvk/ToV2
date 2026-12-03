@@ -14,7 +14,10 @@ class QuestionManagerController extends Controller
 {
     public function index(Tryout $tryout)
     {
-        $questions = $tryout->questions()->orderBy('order', 'asc')->get();
+        $questions = $tryout->questions()
+            ->orderBy('order', 'asc')
+            ->orderBy('id', 'asc')
+            ->get();
         
         return Inertia::render('Admin/Question/Index', [
             'tryout'    => $tryout,
@@ -200,10 +203,17 @@ class QuestionManagerController extends Controller
 
     public function reorder(Request $request)
     {
-        $ids = $request->ids;
-        foreach ($ids as $index => $id) {
-            Question::where('id', $id)->update(['order' => $index + 1]);
-        }
+        $request->validate([
+            'ids'   => 'required|array|min:1',
+            'ids.*' => 'required|integer|exists:questions,id',
+        ]);
+
+        DB::transaction(function () use ($request) {
+            foreach ($request->ids as $index => $id) {
+                Question::where('id', $id)->update(['order' => $index + 1]);
+            }
+        });
+
         return back()->with('message', 'Urutan soal diperbarui');
     }
 
