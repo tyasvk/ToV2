@@ -21,6 +21,101 @@ use App\Models\SkbCategory;
 class TryoutController extends Controller
 {
     /**
+     * Batas durasi maksimal tryout dalam detik (maksimal 100 menit = 6000 detik)
+     */
+    private function getMaxDurationSeconds(Tryout $tryout): int
+    {
+        $rawMinutes = (int) ($tryout->duration ?? $tryout->duration_minutes ?? 100);
+        $cappedMinutes = $rawMinutes > 0 ? min($rawMinutes, 100) : 100;
+
+        return $cappedMinutes * 60;
+    }
+
+    /**
+     * Helper terpusat untuk menyelesaikan sesi ujian & menghitung skor dengan batas waktu maksimal 100 menit
+     */
+    private function finalizeAttempt(ExamAttempt $attempt, Tryout $tryout, ?array $submittedAnswers = null, ?Carbon $requestedEnd = null): ExamAttempt
+    {
+        $maxSeconds = $this->getMaxDurationSeconds($tryout);
+        $startTime = Carbon::parse($attempt->created_at);
+        $maxEndTime = $startTime->copy()->addSeconds($maxSeconds);
+
+        $targetEnd = $requestedEnd ?? now();
+        if ($targetEnd->lessThan($startTime)) {
+            $targetEnd = $startTime->copy()->addSecond();
+        }
+        $completedAt = $targetEnd->greaterThan($maxEndTime) ? $maxEndTime : $targetEnd;
+
+        $answers = $submittedAnswers;
+        if ($answers === null) {
+            $answers = is_string($attempt->answers)
+                ? (json_decode($attempt->answers, true) ?? [])
+                : ($attempt->answers ?? []);
+        }
+
+        $questions = $tryout->relationLoaded('questions')
+            ? $tryout->questions
+            : $tryout->questions()->get();
+
+        if ($tryout->category === 'skb') {
+            $skbScore = 0;
+            foreach ($questions as $q) {
+                $ans = $answers[$q->id] ?? null;
+                if ($ans !== null && strtoupper(trim((string) $ans)) === strtoupper(trim((string) $q->correct_answer))) {
+                    $skbScore += 5;
+                }
+            }
+
+            $pgSkb = $tryout->passing_grade ?? 0;
+            $isPassed = $skbScore >= $pgSkb;
+
+            $attempt->update([
+                'answers' => $answers,
+                'twk_score' => 0,
+                'tiu_score' => 0,
+                'tkp_score' => 0,
+                'total_score' => $skbScore,
+                'is_passed' => $isPassed,
+                'completed_at' => $completedAt,
+            ]);
+        } else {
+            $twk = 0;
+            $tiu = 0;
+            $tkp = 0;
+
+            foreach ($questions as $q) {
+                $ans = $answers[$q->id] ?? null;
+                if ($q->type === 'TKP') {
+                    $tkpScoreMap = is_string($q->tkp_scores) ? json_decode($q->tkp_scores, true) : $q->tkp_scores;
+                    $tkp += (int) ($tkpScoreMap[$ans] ?? 0);
+                } else {
+                    if ($ans !== null && strtoupper(trim((string) $ans)) === strtoupper(trim((string) $q->correct_answer))) {
+                        if ($q->type === 'TWK') $twk += 5;
+                        if ($q->type === 'TIU') $tiu += 5;
+                    }
+                }
+            }
+
+            $pgTwk = ExamAttempt::PASSING_GRADE_TWK ?? 65;
+            $pgTiu = ExamAttempt::PASSING_GRADE_TIU ?? 80;
+            $pgTkp = ExamAttempt::PASSING_GRADE_TKP ?? 166;
+            $isPassed = ($twk >= $pgTwk && $tiu >= $pgTiu && $tkp >= $pgTkp);
+
+            $attempt->update([
+                'answers' => $answers,
+                'twk_score' => $twk,
+                'tiu_score' => $tiu,
+                'tkp_score' => $tkp,
+                'total_score' => $twk + $tiu + $tkp,
+                'is_passed' => $isPassed,
+                'completed_at' => $completedAt,
+            ]);
+        }
+
+        return $attempt->fresh();
+    }
+
+    /**
      * Helper untuk mengecek apakah user memiliki Akses Premium (Sudah Bayar / VIP)
      */
     private function hasPremiumAccess(Tryout $tryout)
@@ -47,18 +142,15 @@ class TryoutController extends Controller
     {
         $user = auth()->user();
         
-        // Pastikan dia benar-benar member aktif
         if (!$user->membership_expires_at || now()->greaterThan($user->membership_expires_at)) {
             return back()->with('error', 'Fitur klaim ini hanya untuk member Adidaya aktif.');
         }
 
-        // Cek apakah sudah pernah diklaim sebelumnya (mencegah double klik)
         $exists = Transaction::where('user_id', $user->id)->where('tryout_id', $tryout->id)->where('status', 'paid')->exists();
         if ($exists) {
             return back()->with('success', 'Tryout sudah berhasil diklaim sebelumnya.');
         }
 
-        // Buat record transaksi 'Klaim Gratis'
         Transaction::create([
             'user_id' => $user->id,
             'tryout_id' => $tryout->id,
@@ -67,7 +159,7 @@ class TryoutController extends Controller
             'qty' => 1,
             'amount' => 0,
             'participants_data' => [$user->email],
-            'status' => 'paid', // Langsung lunas karena member
+            'status' => 'paid',
             'metadata' => [
                 'note' => 'Klaim otomatis member Adidaya'
             ]
@@ -86,7 +178,6 @@ class TryoutController extends Controller
         $userEmail = $user->email; 
         $isPremiumMember = $user->membership_expires_at && now()->lt($user->membership_expires_at);
 
-        // Filter Kategori: jika 'skd', ambil yang 'skd' atau NULL (data lama)
         $categoryFilter = function($query) use ($category) {
             if ($category === 'skb') {
                 $query->where('category', 'skb');
@@ -97,7 +188,6 @@ class TryoutController extends Controller
             }
         };
 
-        // --- QUERY DASAR UNTUK TO YANG SUDAH JADI "MILIK SAYA" ---
         $ownedTryoutIdsQuery = function($q) use ($user, $userId, $userEmail) {
             $q->whereHas('transactions', function($tQ) use ($user, $userEmail) {
                 $tQ->whereIn('status', ['paid', 'success'])
@@ -117,7 +207,6 @@ class TryoutController extends Controller
             });
         };
 
-        // --- 1. DATA KATALOG (TO Tersedia yang BELUM dimiliki) ---
         $catalogTryouts = Tryout::query()
             ->with('skbCategory')
             ->where('is_published', true)
@@ -138,7 +227,6 @@ class TryoutController extends Controller
             ->latest()
             ->get();
 
-        // --- 2. DATA TRYOUT SAYA ---
         $myTryouts = Tryout::query()
             ->with('skbCategory')
             ->where('is_published', true)
@@ -160,7 +248,6 @@ class TryoutController extends Controller
             ->latest()
             ->get();
 
-        // --- LOGIKA SISA KESEMPATAN MILIK SAYA ---
         $myTryouts->transform(function ($tryout) use ($userId, $userEmail, $isPremiumMember) {
             $hasPremium = false;
             if ($isPremiumMember) {
@@ -194,18 +281,12 @@ class TryoutController extends Controller
         ];
     }
 
-    /**
-     * Halaman Gabungan Katalog & Tryout Saya (KHUSUS SKD)
-     */
     public function index(Request $request)
     {
         $data = $this->getTryoutCatalogAndOwned($request, 'skd');
         return Inertia::render('User/Tryout/Index', $data);
     }
 
-    /**
-     * Halaman Gabungan Katalog & Tryout Saya (KHUSUS SKB - Beda Halaman, Fitur Sama Persis)
-     */
     public function indexSkb(Request $request)
     {
         $data = $this->getTryoutCatalogAndOwned($request, 'skb');
@@ -676,13 +757,13 @@ class TryoutController extends Controller
             ]);
         }
 
-        $durationMinutes = $tryout->duration ?? $tryout->duration_minutes ?? 100;
-        $durationSeconds = $durationMinutes * 60;
+        $durationSeconds = $this->getMaxDurationSeconds($tryout);
         $elapsedSeconds = now()->diffInSeconds($attempt->created_at, true); 
         $serverTimeLeft = (int) ($durationSeconds - $elapsedSeconds);
 
         if ($serverTimeLeft <= 0) {
-            $attempt->update(['completed_at' => now()]);
+            $maxEnd = Carbon::parse($attempt->created_at)->addSeconds($durationSeconds);
+            $this->finalizeAttempt($attempt, $tryout, null, $maxEnd);
             return redirect()->route('tryout.history.detail', $tryout->id)->with('error', 'Waktu pengerjaan tryout telah habis.');
         }
 
@@ -799,13 +880,13 @@ class TryoutController extends Controller
             ]);
         }
 
-        $durationMinutes = $tryout->duration ?? $tryout->duration_minutes ?? 100;
-        $durationSeconds = $durationMinutes * 60;
+        $durationSeconds = $this->getMaxDurationSeconds($tryout);
         $elapsedSeconds = now()->diffInSeconds($attempt->created_at, true);
         $serverTimeLeft = (int) ($durationSeconds - $elapsedSeconds);
 
         if ($serverTimeLeft <= 0) {
-            $attempt->update(['completed_at' => now()]);
+            $maxEnd = Carbon::parse($attempt->created_at)->addSeconds($durationSeconds);
+            $this->finalizeAttempt($attempt, $tryout, null, $maxEnd);
             return redirect()->route('tryout.history.detail', $tryout->id)->with('error', 'Waktu pengerjaan tryout telah habis.');
         }
 
@@ -829,7 +910,7 @@ class TryoutController extends Controller
             $attempt->increment('left_count');
             
             if ($attempt->left_count >= 3) {
-                $attempt->update(['completed_at' => now()]);
+                $this->finalizeAttempt($attempt, $tryout, null, now());
                 return response()->json(['status' => 'kicked']);
             }
         }
@@ -855,61 +936,7 @@ class TryoutController extends Controller
         }
 
         $answers = $request->answers ?? [];
-        $questions = $tryout->questions;
-
-        // Logika Perhitungan Berdasarkan Kategori Tryout
-        if ($tryout->category === 'skb') {
-            $skbScore = 0;
-            foreach ($questions as $q) {
-                $ans = $answers[$q->id] ?? null;
-                if ($ans !== null && strtoupper(trim((string)$ans)) === strtoupper(trim((string)$q->correct_answer))) {
-                    $skbScore += 5; // SKB Benar = 5, Salah/Kosong = 0
-                }
-            }
-
-            $pgSkb = $tryout->passing_grade ?? 0;
-            $isPassed = $skbScore >= $pgSkb;
-
-            $attempt->update([
-                'answers' => $answers,
-                'twk_score' => 0,
-                'tiu_score' => 0,
-                'tkp_score' => 0,
-                'total_score' => $skbScore,
-                'is_passed' => $isPassed,
-                'completed_at' => now()
-            ]);
-        } else {
-            // Logika SKD
-            $twk = 0; $tiu = 0; $tkp = 0;
-            foreach ($questions as $q) {
-                $ans = $answers[$q->id] ?? null;
-                if ($q->type === 'TKP') {
-                    $tkpScoreMap = is_string($q->tkp_scores) ? json_decode($q->tkp_scores, true) : $q->tkp_scores;
-                    $tkp += (int) ($tkpScoreMap[$ans] ?? 0);
-                } else {
-                    if ($ans !== null && strtoupper(trim((string)$ans)) === strtoupper(trim((string)$q->correct_answer))) {
-                        if ($q->type === 'TWK') $twk += 5;
-                        if ($q->type === 'TIU') $tiu += 5;
-                    }
-                }
-            }
-
-            $pgTwk = ExamAttempt::PASSING_GRADE_TWK ?? 65; 
-            $pgTiu = ExamAttempt::PASSING_GRADE_TIU ?? 80; 
-            $pgTkp = ExamAttempt::PASSING_GRADE_TKP ?? 166;
-            $isPassed = ($twk >= $pgTwk && $tiu >= $pgTiu && $tkp >= $pgTkp);
-
-            $attempt->update([
-                'answers' => $answers, 
-                'twk_score' => $twk, 
-                'tiu_score' => $tiu, 
-                'tkp_score' => $tkp, 
-                'total_score' => $twk + $tiu + $tkp, 
-                'is_passed' => $isPassed,
-                'completed_at' => now() 
-            ]);
-        }
+        $attempt = $this->finalizeAttempt($attempt, $tryout, $answers, now());
         
         return redirect()->route('tryout.result', $attempt->id);
     }
@@ -1008,7 +1035,6 @@ class TryoutController extends Controller
         $totalParticipants = 1;
 
         if ($tryout->category === 'skb') {
-            // --- LOGIKA RESULT SKB ---
             $pgSkb = $tryout->passing_grade ?? 0;
             $isPassed = $attempt->total_score >= $pgSkb;
             
@@ -1049,7 +1075,6 @@ class TryoutController extends Controller
             $attempt->is_passed = $isPassed;
 
         } else {
-            // --- LOGIKA RESULT SKD ---
             $pgTwk = ExamAttempt::PASSING_GRADE_TWK ?? 65;
             $pgTiu = ExamAttempt::PASSING_GRADE_TIU ?? 80;
             $pgTkp = ExamAttempt::PASSING_GRADE_TKP ?? 166;
@@ -1110,15 +1135,17 @@ class TryoutController extends Controller
             $attempt->status = $attempt->is_passed ? 'lulus' : 'tidak_lulus';
         }
 
+        $maxDurationLimit = $this->getMaxDurationSeconds($tryout);
         $durationSeconds = 0;
+
         if ($attempt->created_at && $attempt->completed_at) {
-            $durationSeconds = \Carbon\Carbon::parse($attempt->created_at)->diffInSeconds($attempt->completed_at);
+            $durationSeconds = (int) Carbon::parse($attempt->created_at)->diffInSeconds($attempt->completed_at, false);
         }
-        
-        $maxDurationLimit = ($tryout->duration ?? 110) * 60;
-        
-        if ($durationSeconds > $maxDurationLimit || $durationSeconds <= 0) {
-            $durationSeconds = 45; 
+
+        if ($durationSeconds <= 0) {
+            $durationSeconds = 45;
+        } elseif ($durationSeconds > $maxDurationLimit) {
+            $durationSeconds = $maxDurationLimit;
         }
         
         $totalQuestions = $tryout->questions()->count() ?? 110;
@@ -1160,7 +1187,6 @@ class TryoutController extends Controller
             $q->user_answer = $selected; 
             $q->is_correct_user = $selected !== null && strtoupper(trim((string)$selected)) === strtoupper(trim((string)$q->correct_answer));
 
-            // Normalisasi option_images agar selalu berbentuk array dengan key huruf kecil (a-e)
             $rawOptionImages = is_string($q->option_images) ? json_decode($q->option_images, true) : $q->option_images;
             $normalizedImages = [];
             if (is_array($rawOptionImages)) {
@@ -1172,7 +1198,6 @@ class TryoutController extends Controller
             }
             $q->option_images = $normalizedImages;
 
-            // Pastikan key tetap ada di options jika opsi hanya berisi gambar tanpa teks
             $rawOptions = is_string($q->options) ? json_decode($q->options, true) : ($q->options ?? []);
             if (is_array($rawOptions)) {
                 foreach ($normalizedImages as $k => $v) {
@@ -1290,9 +1315,6 @@ class TryoutController extends Controller
         return redirect()->route('checkout.show', $transaction->id);
     }
 
-    /**
-     * Menampilkan Halaman Grafik Analitik Perkembangan Nilai
-     */
     public function progress()
     {
         $user = auth()->user();
@@ -1376,6 +1398,23 @@ class TryoutController extends Controller
                 ->with('error', 'Papan Peringkat hanya tersedia untuk pengguna berbayar (Premium). Silakan beli paket ini terlebih dahulu.');
         }
 
+        $maxSeconds = $this->getMaxDurationSeconds($tryout); // Maksimal 100 menit (6000 detik)
+        $cutoffTime = now()->subSeconds($maxSeconds);
+
+        // Otomatis selesaikan sesi peserta yang keluar ujian & tidak kembali melewati batas 100 menit
+        $abandonedAttempts = ExamAttempt::where('tryout_id', $tryout->id)
+            ->whereNull('completed_at')
+            ->where('created_at', '<=', $cutoffTime)
+            ->get();
+
+        if ($abandonedAttempts->isNotEmpty()) {
+            $tryout->loadMissing('questions');
+            foreach ($abandonedAttempts as $abandoned) {
+                $forcedEnd = Carbon::parse($abandoned->created_at)->addSeconds($maxSeconds);
+                $this->finalizeAttempt($abandoned, $tryout, null, $forcedEnd);
+            }
+        }
+
         $pgTwk = ExamAttempt::PASSING_GRADE_TWK ?? 65; 
         $pgTiu = ExamAttempt::PASSING_GRADE_TIU ?? 80; 
         $pgTkp = ExamAttempt::PASSING_GRADE_TKP ?? 166;
@@ -1388,14 +1427,20 @@ class TryoutController extends Controller
 
         $firstAttempts = $allAttempts->groupBy('user_id')->map->first()->values();
 
-        $rankings = $firstAttempts->map(function($a) use ($pgTwk, $pgTiu, $pgTkp, $tryout) {
+        $rankings = $firstAttempts->map(function($a) use ($pgTwk, $pgTiu, $pgTkp, $tryout, $maxSeconds) {
             $isPassed = false;
             if ($tryout->category === 'skb') {
                 $isPassed = $a->total_score >= ($tryout->passing_grade ?? 0);
             } else {
                 $isPassed = ($a->twk_score >= $pgTwk && $a->tiu_score >= $pgTiu && $a->tkp_score >= $pgTkp);
             }
-            
+
+            $rawDuration = $a->created_at
+                ? max(1, (int) Carbon::parse($a->created_at)->diffInSeconds($a->completed_at ?? $a->updated_at ?? $a->created_at, false))
+                : $maxSeconds;
+
+            $cappedDuration = min($rawDuration, $maxSeconds);
+
             return [
                 'id' => $a->id,
                 'user_id' => $a->user_id,
@@ -1407,23 +1452,28 @@ class TryoutController extends Controller
                 'tiu' => $a->tiu_score, 
                 'tkp' => $a->tkp_score, 
                 'is_passed' => $isPassed, 
-                'duration' => $a->created_at 
-                    ? max(1, \Carbon\Carbon::parse($a->created_at)->diffInSeconds($a->completed_at ?? $a->updated_at ?? $a->created_at))
-                    : 0,
+                'duration' => $cappedDuration,
                 'is_me' => $a->user_id === auth()->id()
             ];
         });
         
         if ($tryout->category === 'skb') {
-            $rankings = $rankings->sortByDesc('score')->values();
+            $rankings = $rankings->sort(function ($a, $b) {
+                if ($a['score'] !== $b['score']) {
+                    return $b['score'] <=> $a['score'];
+                }
+                return $a['duration'] <=> $b['duration'];
+            })->values();
         } else {
-            $rankings = $rankings->sortByDesc(function ($attempt) {
-                return sprintf('%03d%03d%03d%03d', 
-                    $attempt['score'], 
-                    $attempt['tkp'], 
-                    $attempt['tiu'], 
-                    $attempt['twk']
-                );
+            $rankings = $rankings->sort(function ($a, $b) {
+                $scoreA = sprintf('%03d%03d%03d%03d', $a['score'], $a['tkp'], $a['tiu'], $a['twk']);
+                $scoreB = sprintf('%03d%03d%03d%03d', $b['score'], $b['tkp'], $b['tiu'], $b['twk']);
+
+                $cmp = strcmp($scoreB, $scoreA);
+                if ($cmp !== 0) {
+                    return $cmp;
+                }
+                return $a['duration'] <=> $b['duration'];
             })->values();
         }
 

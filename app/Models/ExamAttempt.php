@@ -4,21 +4,16 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Carbon;
 
 class ExamAttempt extends Model
 {
     use HasFactory;
 
-    // Pastikan angka passing grade disesuaikan jika ada settingan khusus
     public const PASSING_GRADE_TWK = 65;
     public const PASSING_GRADE_TIU = 80;
     public const PASSING_GRADE_TKP = 166;
 
-    /**
-     * The attributes that are mass assignable.
-     *
-     * @var array
-     */
     protected $fillable = [
         'user_id',
         'tryout_id',
@@ -28,37 +23,50 @@ class ExamAttempt extends Model
         'tkp_score',
         'total_score',
         'status',
-        'completed_at', // <--- WAJIB ADA AGAR WAKTU TERSIMPAN!
-        'left_count', // Tambahkan ini
+        'is_passed',
+        'completed_at',
+        'left_count',
     ];
 
-    /**
-     * The attributes that should be cast to native types.
-     *
-     * @var array
-     */
     protected $casts = [
-        'answers' => 'array', // Jika format jawabannya JSON
+        'answers' => 'array',
+        'is_passed' => 'boolean',
         'completed_at' => 'datetime',
     ];
 
-    // Relasi ke tabel User
     public function user()
     {
         return $this->belongsTo(User::class);
     }
 
-    // Relasi ke tabel Tryout
     public function tryout()
     {
         return $this->belongsTo(Tryout::class);
     }
-    
-    // Virtual attribute untuk is_passed
+
     public function getIsPassedAttribute()
     {
+        if ($this->tryout && $this->tryout->category === 'skb') {
+            return $this->total_score >= ($this->tryout->passing_grade ?? 0);
+        }
+
         return $this->twk_score >= self::PASSING_GRADE_TWK && 
                $this->tiu_score >= self::PASSING_GRADE_TIU && 
                $this->tkp_score >= self::PASSING_GRADE_TKP;
+    }
+
+    public function getEffectiveDurationSecondsAttribute(): int
+    {
+        if (!$this->created_at) {
+            return 0;
+        }
+
+        $rawMinutes = (int) ($this->tryout->duration ?? $this->tryout->duration_minutes ?? 100);
+        $maxSeconds = ($rawMinutes > 0 ? min($rawMinutes, 100) : 100) * 60;
+
+        $endTime = $this->completed_at ?? now();
+        $rawSeconds = max(1, (int) Carbon::parse($this->created_at)->diffInSeconds($endTime, false));
+
+        return min($rawSeconds, $maxSeconds);
     }
 }
