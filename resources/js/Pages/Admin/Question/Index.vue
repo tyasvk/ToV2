@@ -160,16 +160,29 @@ const bulkDeleteSelected = () => {
     }
 
     isBulkDeleting.value = true;
-    router.delete(route('admin.tryouts.questions.bulk-destroy', props.tryout.id), {
-        data: { ids: selectedIds.value },
-        preserveScroll: true,
-        onSuccess: () => {
-            selectedIds.value = [];
-        },
-        onFinish: () => {
-            isBulkDeleting.value = false;
-        },
-    });
+
+    try {
+        const targetUrl = route().has('admin.tryouts.questions.bulk-destroy')
+            ? route('admin.tryouts.questions.bulk-destroy', props.tryout.id)
+            : `/admin/tryouts/${props.tryout.id}/questions-bulk`;
+
+        router.delete(targetUrl, {
+            data: { ids: selectedIds.value },
+            preserveScroll: true,
+            onSuccess: () => {
+                selectedIds.value = [];
+            },
+            onError: (errors) => {
+                alert('Gagal menghapus soal: ' + Object.values(errors).join('\n'));
+            },
+            onFinish: () => {
+                isBulkDeleting.value = false;
+            },
+        });
+    } catch (error) {
+        isBulkDeleting.value = false;
+        alert('Terjadi kesalahan: ' + (error?.message || 'Route tidak ditemukan.'));
+    }
 };
 
 const getPlainSnippet = (html) => {

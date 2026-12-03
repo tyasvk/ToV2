@@ -166,10 +166,10 @@ Route::middleware(['auth', 'verified', 'role:admin'])->prefix('admin')->name('ad
     Route::post('/users/{user}/add-membership', [UserManagerController::class, 'addMembership'])->name('users.add-membership');
 
     Route::post('/tryouts/{tryout}/questions/reorder', [QuestionManagerController::class, 'reorder'])
-    ->name('admin.tryouts.questions.reorder');
+        ->name('tryouts.questions.reorder');
 
     Route::delete('/tryouts/{tryout}/questions-bulk', [QuestionManagerController::class, 'bulkDestroy'])
-    ->name('admin.tryouts.questions.bulk-destroy');
+        ->name('tryouts.questions.bulk-destroy');
 
     // --- Laporan Soal ---
     Route::get('/question-reports', [\App\Http\Controllers\Admin\QuestionReportController::class, 'index'])->name('question-reports.index');
