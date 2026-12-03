@@ -201,6 +201,58 @@ class QuestionManagerController extends Controller
         return back()->with('message', 'Soal berhasil dihapus.');
     }
 
+    public function bulkDestroy(Request $request, Tryout $tryout)
+    {
+        $request->validate([
+            'ids'   => 'required|array|min:1',
+            'ids.*' => 'required|integer|exists:questions,id',
+        ]);
+
+        $questions = Question::where('tryout_id', $tryout->id)
+            ->whereIn('id', $request->ids)
+            ->get();
+
+        if ($questions->isEmpty()) {
+            return back()->with('message', 'Tidak ada soal yang dipilih.');
+        }
+
+        $deletedCount = $questions->count();
+
+        DB::transaction(function () use ($questions, $tryout) {
+            foreach ($questions as $question) {
+                if ($question->image && Storage::disk('public')->exists($question->image)) {
+                    Storage::disk('public')->delete($question->image);
+                }
+
+                $optionImages = is_string($question->option_images)
+                    ? json_decode($question->option_images, true)
+                    : ($question->option_images ?? []);
+
+                if (is_array($optionImages)) {
+                    foreach ($optionImages as $imgPath) {
+                        if (!empty($imgPath) && Storage::disk('public')->exists($imgPath)) {
+                            Storage::disk('public')->delete($imgPath);
+                        }
+                    }
+                }
+
+                $question->delete();
+            }
+
+            // Rapikan kembali urutan nomor soal yang tersisa
+            $remainingIds = $tryout->questions()
+                ->orderBy('order', 'asc')
+                ->orderBy('id', 'asc')
+                ->pluck('id');
+
+            foreach ($remainingIds as $index => $id) {
+                Question::where('id', $id)->update(['order' => $index + 1]);
+            }
+        });
+
+        return back()->with('message', "{$deletedCount} soal berhasil dihapus.");
+    }
+
     public function reorder(Request $request)
     {
         $request->validate([

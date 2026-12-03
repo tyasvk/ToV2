@@ -83,6 +83,21 @@ const isModalOpen = ref(false);
 const fileInput = ref(null);
 const questionImageInput = ref(null);
 
+// --- STATE HAPUS KOLEKTIF (CHECKBOX) ---
+const selectedIds = ref([]);
+const isBulkDeleting = ref(false);
+
+const isSelected = (id) => selectedIds.value.includes(id);
+
+const toggleSelectQuestion = (id) => {
+    const idx = selectedIds.value.indexOf(id);
+    if (idx === -1) {
+        selectedIds.value.push(id);
+    } else {
+        selectedIds.value.splice(idx, 1);
+    }
+};
+
 // --- STATE TAMPILAN LIST VS GRID ---
 const viewMode = ref('list'); // 'list' | 'grid'
 const gridTypeFilter = ref('ALL'); // 'ALL' | 'TWK' | 'TIU' | 'TKP'
@@ -98,6 +113,64 @@ const typeCounts = computed(() => {
     }
     return counts;
 });
+
+const targetSelectableQuestions = computed(() => {
+    if (viewMode.value === 'grid' && gridTypeFilter.value !== 'ALL') {
+        return localQuestions.value.filter(
+            q => (q.type || '').toUpperCase() === gridTypeFilter.value
+        );
+    }
+    return localQuestions.value;
+});
+
+const isAllSelected = computed(() => {
+    const targets = targetSelectableQuestions.value;
+    if (targets.length === 0) return false;
+    return targets.every(q => selectedIds.value.includes(q.id));
+});
+
+const isIndeterminate = computed(() => {
+    const targets = targetSelectableQuestions.value;
+    if (targets.length === 0) return false;
+    const count = targets.filter(q => selectedIds.value.includes(q.id)).length;
+    return count > 0 && count < targets.length;
+});
+
+const toggleSelectAll = () => {
+    const targetIds = targetSelectableQuestions.value.map(q => q.id);
+    if (isAllSelected.value) {
+        const targetSet = new Set(targetIds);
+        selectedIds.value = selectedIds.value.filter(id => !targetSet.has(id));
+    } else {
+        const merged = new Set([...selectedIds.value, ...targetIds]);
+        selectedIds.value = Array.from(merged);
+    }
+};
+
+const clearSelection = () => {
+    selectedIds.value = [];
+};
+
+const bulkDeleteSelected = () => {
+    const count = selectedIds.value.length;
+    if (count === 0 || isBulkDeleting.value) return;
+
+    if (!confirm(`Yakin ingin menghapus ${count} soal yang dipilih secara permanen?`)) {
+        return;
+    }
+
+    isBulkDeleting.value = true;
+    router.delete(route('admin.tryouts.questions.bulk-destroy', props.tryout.id), {
+        data: { ids: selectedIds.value },
+        preserveScroll: true,
+        onSuccess: () => {
+            selectedIds.value = [];
+        },
+        onFinish: () => {
+            isBulkDeleting.value = false;
+        },
+    });
+};
 
 const getPlainSnippet = (html) => {
     if (!html) return '';
@@ -470,6 +543,8 @@ const imagePreviews = ref({
 
 watch(() => props.questions, (newVal) => {
     localQuestions.value = formatQuestions(newVal);
+    const validIds = new Set(newVal.map(q => q.id));
+    selectedIds.value = selectedIds.value.filter(id => validIds.has(id));
 }, { deep: true });
 
 const backUrl = computed(() => {
@@ -664,7 +739,12 @@ const submit = () => {
 
 const deleteQuestion = (id) => {
     if (confirm('Hapus soal ini?')) {
-        router.delete(route('admin.tryouts.questions.destroy', [props.tryout.id, id]), { preserveScroll: true });
+        router.delete(route('admin.tryouts.questions.destroy', [props.tryout.id, id]), {
+            preserveScroll: true,
+            onSuccess: () => {
+                selectedIds.value = selectedIds.value.filter(item => item !== id);
+            }
+        });
     }
 };
 
@@ -718,76 +798,128 @@ const toggleAccordion = (id) => { expandedId.value = expandedId.value === id ? n
                 </div>
             </div>
 
-            <!-- Toolbar Switcher Tampilan (List vs Grid) -->
-            <div v-if="localQuestions.length > 0" class="bg-white p-3.5 rounded-2xl border border-slate-200 shadow-sm mb-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div class="flex flex-wrap items-center gap-2">
-                    <div class="inline-flex rounded-xl bg-slate-100 p-1 border border-slate-200/70">
-                        <button
-                            type="button"
-                            @click="viewMode = 'list'"
-                            :class="[
-                                'inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-bold transition',
-                                viewMode === 'list'
-                                    ? 'bg-white text-slate-900 shadow-sm'
-                                    : 'text-slate-500 hover:text-slate-800'
-                            ]"
-                        >
-                            <svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
-                                <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16" />
-                            </svg>
-                            Tampilan List
-                        </button>
-                        <button
-                            type="button"
-                            @click="viewMode = 'grid'"
-                            :class="[
-                                'inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-bold transition',
-                                viewMode === 'grid'
-                                    ? 'bg-white text-indigo-600 shadow-sm'
-                                    : 'text-slate-500 hover:text-slate-800'
-                            ]"
-                        >
-                            <svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
-                                <path stroke-linecap="round" stroke-linejoin="round" d="M4 5a1 1 0 011-1h4a1 1 0 011 1v4a1 1 0 01-1 1H5a1 1 0 01-1-1V5zM14 5a1 1 0 011-1h4a1 1 0 011 1v4a1 1 0 01-1 1h-4a1 1 0 01-1-1V5zM4 15a1 1 0 011-1h4a1 1 0 011 1v4a1 1 0 01-1 1H5a1 1 0 01-1-1v-4zM14 15a1 1 0 011-1h4a1 1 0 011 1v4a1 1 0 01-1 1h-4a1 1 0 01-1-1v-4z" />
-                            </svg>
-                            Grid Soal (Drag & Drop)
-                        </button>
+            <!-- Toolbar Switcher Tampilan (List vs Grid) & Kontrol Hapus Kolektif -->
+            <div v-if="localQuestions.length > 0" class="bg-white p-3.5 rounded-2xl border border-slate-200 shadow-sm mb-5 flex flex-col gap-3">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div class="flex flex-wrap items-center gap-2">
+                        <!-- Checkbox Pilih Semua -->
+                        <label class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200 hover:bg-slate-100 cursor-pointer select-none transition">
+                            <input
+                                type="checkbox"
+                                :checked="isAllSelected"
+                                :indeterminate="isIndeterminate"
+                                @change="toggleSelectAll"
+                                class="w-4 h-4 rounded border-slate-300 text-rose-600 focus:ring-rose-500 cursor-pointer"
+                            />
+                            <span class="text-xs font-bold text-slate-700">
+                                Pilih Semua
+                            </span>
+                        </label>
+
+                        <div class="inline-flex rounded-xl bg-slate-100 p-1 border border-slate-200/70">
+                            <button
+                                type="button"
+                                @click="viewMode = 'list'"
+                                :class="[
+                                    'inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-bold transition',
+                                    viewMode === 'list'
+                                        ? 'bg-white text-slate-900 shadow-sm'
+                                        : 'text-slate-500 hover:text-slate-800'
+                                ]"
+                            >
+                                <svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16" />
+                                </svg>
+                                Tampilan List
+                            </button>
+                            <button
+                                type="button"
+                                @click="viewMode = 'grid'"
+                                :class="[
+                                    'inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-bold transition',
+                                    viewMode === 'grid'
+                                        ? 'bg-white text-indigo-600 shadow-sm'
+                                        : 'text-slate-500 hover:text-slate-800'
+                                ]"
+                            >
+                                <svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M4 5a1 1 0 011-1h4a1 1 0 011 1v4a1 1 0 01-1 1H5a1 1 0 01-1-1V5zM14 5a1 1 0 011-1h4a1 1 0 011 1v4a1 1 0 01-1 1h-4a1 1 0 01-1-1V5zM4 15a1 1 0 011-1h4a1 1 0 011 1v4a1 1 0 01-1 1H5a1 1 0 01-1-1v-4zM14 15a1 1 0 011-1h4a1 1 0 011 1v4a1 1 0 01-1 1h-4a1 1 0 01-1-1v-4z" />
+                                </svg>
+                                Grid Soal (Drag & Drop)
+                            </button>
+                        </div>
+
+                        <!-- Highlight Filter Kategori di Mode Grid (khusus SKD) -->
+                        <div v-if="viewMode === 'grid' && !isSKB" class="flex items-center gap-1 pl-1">
+                            <button
+                                v-for="tab in ['ALL', 'TWK', 'TIU', 'TKP']"
+                                :key="tab"
+                                type="button"
+                                @click="gridTypeFilter = tab"
+                                :class="[
+                                    'px-2.5 py-1 rounded-lg text-[11px] font-bold transition border',
+                                    gridTypeFilter === tab
+                                        ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
+                                        : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                                ]"
+                            >
+                                {{ tab === 'ALL' ? `Semua (${typeCounts.ALL})` : `${tab} (${typeCounts[tab]})` }}
+                            </button>
+                        </div>
                     </div>
 
-                    <!-- Highlight Filter Kategori di Mode Grid (khusus SKD) -->
-                    <div v-if="viewMode === 'grid' && !isSKB" class="flex items-center gap-1 pl-1">
-                        <button
-                            v-for="tab in ['ALL', 'TWK', 'TIU', 'TKP']"
-                            :key="tab"
-                            type="button"
-                            @click="gridTypeFilter = tab"
-                            :class="[
-                                'px-2.5 py-1 rounded-lg text-[11px] font-bold transition border',
-                                gridTypeFilter === tab
-                                    ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
-                                    : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
-                            ]"
-                        >
-                            {{ tab === 'ALL' ? `Semua (${typeCounts.ALL})` : `${tab} (${typeCounts[tab]})` }}
-                        </button>
+                    <!-- Status Penyimpanan Urutan -->
+                    <div class="flex items-center gap-2 text-xs">
+                        <span v-if="isReordering" class="inline-flex items-center gap-1.5 text-indigo-600 font-semibold">
+                            <span class="w-3 h-3 border-2 border-indigo-600 border-t-transparent rounded-full animate-spin"></span>
+                            Menyimpan urutan...
+                        </span>
+                        <span v-else-if="reorderSaved" class="inline-flex items-center gap-1 text-emerald-600 font-semibold">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5" viewBox="0 0 20 20" fill="currentColor">
+                                <path fill-rule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clip-rule="evenodd" />
+                            </svg>
+                            Urutan tersimpan
+                        </span>
+                        <span v-else class="text-slate-400 font-medium">
+                            {{ viewMode === 'grid' ? 'Tarik kartu soal untuk menggeser urutan' : 'Tarik ikon garis di kiri untuk menggeser urutan' }}
+                        </span>
                     </div>
                 </div>
 
-                <!-- Status Penyimpanan Urutan -->
-                <div class="flex items-center gap-2 text-xs">
-                    <span v-if="isReordering" class="inline-flex items-center gap-1.5 text-indigo-600 font-semibold">
-                        <span class="w-3 h-3 border-2 border-indigo-600 border-t-transparent rounded-full animate-spin"></span>
-                        Menyimpan urutan...
-                    </span>
-                    <span v-else-if="reorderSaved" class="inline-flex items-center gap-1 text-emerald-600 font-semibold">
-                        <svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5" viewBox="0 0 20 20" fill="currentColor">
-                            <path fill-rule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clip-rule="evenodd" />
-                        </svg>
-                        Urutan tersimpan
-                    </span>
-                    <span v-else class="text-slate-400 font-medium">
-                        {{ viewMode === 'grid' ? 'Tarik kartu soal untuk menggeser urutan' : 'Tarik ikon garis di kiri untuk menggeser urutan' }}
-                    </span>
+                <!-- Bar Aksi Hapus Kolektif (Muncul saat minimal 1 soal dicentang) -->
+                <div
+                    v-if="selectedIds.length > 0"
+                    class="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 rounded-xl bg-rose-50 border border-rose-200"
+                >
+                    <div class="flex items-center gap-2 text-xs font-bold text-rose-800">
+                        <span class="inline-flex items-center justify-center px-2 py-0.5 rounded-md bg-rose-600 text-white text-[11px] font-black">
+                            {{ selectedIds.length }}
+                        </span>
+                        <span>soal dipilih untuk dihapus kolektif</span>
+                    </div>
+
+                    <div class="flex items-center gap-2">
+                        <button
+                            type="button"
+                            @click="clearSelection"
+                            :disabled="isBulkDeleting"
+                            class="px-3 py-1.5 rounded-lg bg-white border border-rose-200 text-slate-600 hover:bg-slate-50 text-xs font-semibold transition disabled:opacity-50"
+                        >
+                            Batal Pilih
+                        </button>
+                        <button
+                            type="button"
+                            @click="bulkDeleteSelected"
+                            :disabled="isBulkDeleting"
+                            class="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-sm transition active:scale-95 disabled:opacity-50"
+                        >
+                            <span v-if="isBulkDeleting" class="w-3.5 h-3.5 border-2 border-white/40 border-t-white rounded-full animate-spin"></span>
+                            <svg v-else xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                            </svg>
+                            <span>{{ isBulkDeleting ? 'Menghapus...' : `Hapus ${selectedIds.length} Soal` }}</span>
+                        </button>
+                    </div>
                 </div>
             </div>
 
@@ -807,13 +939,41 @@ const toggleAccordion = (id) => { expandedId.value = expandedId.value === id ? n
                 class="space-y-4"
             >
                 <template #item="{ element: q, index }">
-                    <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden transition-all">
+                    <div
+                        :class="[
+                            'bg-white rounded-2xl border shadow-sm overflow-hidden transition-all',
+                            isSelected(q.id) ? 'border-rose-400 ring-2 ring-rose-500/15' : 'border-slate-200'
+                        ]"
+                    >
                         <div class="px-6 py-4 flex items-center justify-between hover:bg-slate-50/50 transition">
                             <div class="flex items-center gap-3 min-w-0">
                                 <div class="drag-handle cursor-grab active:cursor-grabbing text-slate-300 hover:text-indigo-600">
                                     <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 8h16M4 16h16" /></svg>
                                 </div>
-                                <span class="w-8 h-8 shrink-0 bg-slate-100 rounded-lg flex items-center justify-center text-[10px] font-bold text-slate-500">#{{ index + 1 }}</span>
+
+                                <!-- Checkbox Hapus Kolektif di Samping Nomor Soal -->
+                                <input
+                                    type="checkbox"
+                                    :checked="isSelected(q.id)"
+                                    @change="toggleSelectQuestion(q.id)"
+                                    @click.stop
+                                    @mousedown.stop
+                                    title="Pilih soal untuk hapus kolektif"
+                                    class="w-4 h-4 shrink-0 rounded border-slate-300 text-rose-600 focus:ring-rose-500 cursor-pointer"
+                                />
+
+                                <span
+                                    @click="toggleSelectQuestion(q.id)"
+                                    :class="[
+                                        'w-8 h-8 shrink-0 rounded-lg flex items-center justify-center text-[10px] font-bold cursor-pointer select-none transition',
+                                        isSelected(q.id)
+                                            ? 'bg-rose-600 text-white'
+                                            : 'bg-slate-100 text-slate-500 hover:bg-slate-200'
+                                    ]"
+                                >
+                                    #{{ index + 1 }}
+                                </span>
+
                                 <div @click="toggleAccordion(q.id)" class="cursor-pointer truncate flex items-center min-w-0">
                                     <span class="text-[10px] font-bold px-2 py-0.5 bg-indigo-100 text-indigo-700 rounded-md uppercase mr-2 shrink-0">{{ q.type }}</span>
                                     <span class="text-[9px] font-semibold px-2 py-0.5 bg-slate-100 border border-slate-200 text-slate-600 rounded-md mr-2 shrink-0">{{ q.sub_category || 'Umum' }}</span>
@@ -873,18 +1033,42 @@ const toggleAccordion = (id) => { expandedId.value = expandedId.value === id ? n
                         :class="[
                             'group relative bg-white rounded-2xl border p-3.5 flex flex-col justify-between transition-all cursor-grab active:cursor-grabbing select-none shadow-sm hover:shadow-md hover:border-indigo-300',
                             gridTypeFilter !== 'ALL' && (q.type || '').toUpperCase() !== gridTypeFilter
-                                ? 'opacity-30 border-slate-200'
+                                ? 'opacity-30'
+                                : '',
+                            isSelected(q.id)
+                                ? 'border-rose-400 ring-2 ring-rose-500/20 bg-rose-50/20'
                                 : 'border-slate-200'
                         ]"
                     >
-                        <!-- Bagian Atas Kartu: Grip + Nomor Urut + Tipe -->
+                        <!-- Bagian Atas Kartu: Grip + Checkbox + Nomor Urut + Tipe -->
                         <div>
                             <div class="flex items-center justify-between gap-1.5 mb-2">
                                 <div class="flex items-center gap-1.5">
                                     <svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5 text-slate-300 group-hover:text-indigo-500 transition shrink-0" viewBox="0 0 20 20" fill="currentColor">
                                         <path d="M7 2a2 2 0 10.001 4.001A2 2 0 007 2zm0 6a2 2 0 10.001 4.001A2 2 0 007 8zm0 6a2 2 0 10.001 4.001A2 2 0 007 14zm6-8a2 2 0 10-.001-4.001A2 2 0 0013 6zm0 2a2 2 0 10.001 4.001A2 2 0 0013 8zm0 6a2 2 0 10.001 4.001A2 2 0 0013 14z" />
                                     </svg>
-                                    <span class="inline-flex items-center justify-center h-6 min-w-[1.85rem] px-1.5 rounded-lg bg-slate-900 text-white text-[11px] font-black">
+
+                                    <!-- Checkbox Hapus Kolektif di Samping Nomor Soal -->
+                                    <input
+                                        type="checkbox"
+                                        :checked="isSelected(q.id)"
+                                        @change="toggleSelectQuestion(q.id)"
+                                        @click.stop
+                                        @mousedown.stop
+                                        title="Pilih soal untuk hapus kolektif"
+                                        class="w-3.5 h-3.5 shrink-0 rounded border-slate-300 text-rose-600 focus:ring-rose-500 cursor-pointer"
+                                    />
+
+                                    <span
+                                        @click.stop="toggleSelectQuestion(q.id)"
+                                        @mousedown.stop
+                                        :class="[
+                                            'inline-flex items-center justify-center h-6 min-w-[1.85rem] px-1.5 rounded-lg text-[11px] font-black cursor-pointer transition',
+                                            isSelected(q.id)
+                                                ? 'bg-rose-600 text-white'
+                                                : 'bg-slate-900 text-white'
+                                        ]"
+                                    >
                                         #{{ index + 1 }}
                                     </span>
                                 </div>
@@ -945,6 +1129,7 @@ const toggleAccordion = (id) => { expandedId.value = expandedId.value === id ? n
                                 <button
                                     type="button"
                                     @click.stop="openEditModal(q)"
+                                    @mousedown.stop
                                     title="Edit soal"
                                     class="p-1.5 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition"
                                 >
@@ -955,6 +1140,7 @@ const toggleAccordion = (id) => { expandedId.value = expandedId.value === id ? n
                                 <button
                                     type="button"
                                     @click.stop="deleteQuestion(q.id)"
+                                    @mousedown.stop
                                     title="Hapus soal"
                                     class="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition"
                                 >

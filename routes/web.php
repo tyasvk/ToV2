@@ -168,6 +168,9 @@ Route::middleware(['auth', 'verified', 'role:admin'])->prefix('admin')->name('ad
     Route::post('/tryouts/{tryout}/questions/reorder', [QuestionManagerController::class, 'reorder'])
     ->name('admin.tryouts.questions.reorder');
 
+    Route::delete('/tryouts/{tryout}/questions-bulk', [QuestionManagerController::class, 'bulkDestroy'])
+    ->name('admin.tryouts.questions.bulk-destroy');
+
     // --- Laporan Soal ---
     Route::get('/question-reports', [\App\Http\Controllers\Admin\QuestionReportController::class, 'index'])->name('question-reports.index');
     Route::patch('/question-reports/{report}/status', [\App\Http\Controllers\Admin\QuestionReportController::class, 'updateStatus'])->name('question-reports.update-status');
