@@ -7,7 +7,6 @@ use App\Models\Tryout;
 use App\Models\ExamAttempt;
 use App\Models\Question;
 use App\Models\User;
-// Pastikan Anda sudah membuat Model SkbCategory atau sesuaikan nama modelnya
 use App\Models\SkbCategory;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -22,13 +21,11 @@ class TryoutManagerController extends Controller
     {
         $query = Tryout::query()->withCount('questions');
 
-        // Filter tipe (bukan adidaya/akbar)
         $query->where(function ($q) {
             $q->whereNotIn('type', ['adidaya', 'akbar'])
               ->orWhereNull('type');
         });
 
-        // Filter berdasarkan kategori (opsional: skd / skb)
         if ($request->filled('category') && in_array($request->category, ['skd', 'skb'])) {
             if ($request->category === 'skd') {
                 $query->where(function ($q) {
@@ -39,14 +36,11 @@ class TryoutManagerController extends Controller
             }
         }
 
-        // Tangkap parameter pencarian
         if ($request->filled('search')) {
             $query->where('title', 'like', '%' . $request->search . '%');
         }
 
-        // Gunakan get() untuk mengambil SEMUA data tanpa terpotong pagination
         $tryouts = $query->latest()->get()->map(function ($tryout) {
-            // Pastikan data lama yang category-nya masih null terbaca sebagai 'skd' di Frontend Vue
             if (empty($tryout->category)) {
                 $tryout->category = 'skd';
             }
@@ -62,7 +56,7 @@ class TryoutManagerController extends Controller
         ]);
     }
 
-// ==================================================================
+    // ==================================================================
     // 1. KELOLA FORMASI SKB (MASTER - UNTUK HALAMAN INDEX USER)
     // ==================================================================
     public function indexSkb(Request $request)
@@ -181,15 +175,16 @@ class TryoutManagerController extends Controller
         ]);
 
         $isPublished = $request->boolean('is_active');
+        $isPaid = $validated['price'] > 0;
 
         Tryout::create([
             'skb_category_id' => $category->id,
             'title'           => $validated['title'],
             'duration'        => $validated['duration'],
             'price'           => $validated['price'],
-            'is_paid'         => $validated['price'] > 0,
+            'is_paid'         => $isPaid,
             'category'        => 'skb',
-            'type'            => 'general',
+            'type'            => $isPaid ? 'freemium' : 'free',
             'is_published'    => $isPublished,
             'published_at'    => $isPublished ? Carbon::now() : null,
         ]);
@@ -217,11 +212,14 @@ class TryoutManagerController extends Controller
             $publishedAt = null;
         }
 
+        $isPaid = $validated['price'] > 0;
+
         $tryout->update([
             'title'        => $validated['title'],
             'duration'     => $validated['duration'],
             'price'        => $validated['price'],
-            'is_paid'      => $validated['price'] > 0,
+            'is_paid'      => $isPaid,
+            'type'         => $isPaid ? ($tryout->type === 'paid' ? 'paid' : 'freemium') : 'free',
             'is_published' => $isPublished,
             'published_at' => $publishedAt,
         ]);
@@ -246,9 +244,12 @@ class TryoutManagerController extends Controller
             'title'                 => 'required|string|max:255',
             'duration'              => 'required|integer|min:1',
             'description'           => 'nullable|string',
-            'is_paid'               => 'required|boolean',
-            'price'                 => 'nullable|required_if:is_paid,true|numeric|min:0',
+            'access_type'           => 'nullable|in:free,freemium,paid',
+            'type'                  => 'nullable|in:free,freemium,paid,general',
+            'is_paid'               => 'nullable|boolean',
+            'price'                 => 'nullable|numeric|min:0',
             'category'              => 'required|in:skd,skb',
+            'passing_grade'         => 'nullable|integer|min:0',
             'is_published'          => 'boolean',
             'registration_start_at' => 'nullable|date',
             'registration_end_at'   => 'nullable|date|after_or_equal:registration_start_at',
@@ -256,13 +257,27 @@ class TryoutManagerController extends Controller
             'end_date'              => 'nullable|date|after_or_equal:started_at',
         ]);
 
-        $validated['type']         = 'general';
-        $validated['price']        = $request->boolean('is_paid') ? ($validated['price'] ?? 0) : 0;
+        $accessType = $request->input('access_type')
+            ?? (in_array($request->input('type'), ['free', 'freemium', 'paid'])
+                ? $request->input('type')
+                : ($request->boolean('is_paid') ? 'freemium' : 'free'));
+
+        if ($accessType !== 'free' && ($validated['price'] ?? 0) <= 0) {
+            return back()->withErrors([
+                'price' => 'Harga paket wajib diisi lebih dari Rp 0 untuk tipe Freemium atau Berbayar.'
+            ]);
+        }
+
+        $validated['type']         = $accessType;
+        $validated['is_paid']      = $accessType !== 'free';
+        $validated['price']        = $accessType === 'free' ? 0 : ($validated['price'] ?? 0);
         $validated['is_published'] = $request->boolean('is_published');
 
         if ($validated['is_published']) {
             $validated['published_at'] = Carbon::now();
         }
+
+        unset($validated['access_type']);
 
         Tryout::create($validated);
 
@@ -275,9 +290,12 @@ class TryoutManagerController extends Controller
             'title'                 => 'required|string|max:255',
             'duration'              => 'required|integer|min:1',
             'description'           => 'nullable|string',
-            'is_paid'               => 'required|boolean',
-            'price'                 => 'nullable|required_if:is_paid,true|numeric|min:0',
+            'access_type'           => 'nullable|in:free,freemium,paid',
+            'type'                  => 'nullable|in:free,freemium,paid,general',
+            'is_paid'               => 'nullable|boolean',
+            'price'                 => 'nullable|numeric|min:0',
             'category'              => 'required|in:skd,skb',
+            'passing_grade'         => 'nullable|integer|min:0',
             'is_published'          => 'boolean',
             'registration_start_at' => 'nullable|date',
             'registration_end_at'   => 'nullable|date|after_or_equal:registration_start_at',
@@ -285,7 +303,20 @@ class TryoutManagerController extends Controller
             'end_date'              => 'nullable|date|after_or_equal:started_at',
         ]);
 
-        $validated['price']        = $request->boolean('is_paid') ? ($validated['price'] ?? 0) : 0;
+        $accessType = $request->input('access_type')
+            ?? (in_array($request->input('type'), ['free', 'freemium', 'paid'])
+                ? $request->input('type')
+                : ($request->boolean('is_paid') ? 'freemium' : 'free'));
+
+        if ($accessType !== 'free' && ($validated['price'] ?? 0) <= 0) {
+            return back()->withErrors([
+                'price' => 'Harga paket wajib diisi lebih dari Rp 0 untuk tipe Freemium atau Berbayar.'
+            ]);
+        }
+
+        $validated['type']         = $accessType;
+        $validated['is_paid']      = $accessType !== 'free';
+        $validated['price']        = $accessType === 'free' ? 0 : ($validated['price'] ?? 0);
         $validated['is_published'] = $request->boolean('is_published');
 
         if ($validated['is_published'] && !$tryout->published_at) {
@@ -293,6 +324,8 @@ class TryoutManagerController extends Controller
         } elseif (!$validated['is_published']) {
             $validated['published_at'] = null;
         }
+
+        unset($validated['access_type']);
 
         $tryout->update($validated);
 
@@ -386,19 +419,17 @@ class TryoutManagerController extends Controller
                     'email_verified_at' => now(),
                 ]);
 
-                // Hitung skor berdasarkan kategori (SKB vs SKD)
                 if ($tryout->category === 'skb') {
                     $twk = 0;
                     $tiu = 0;
                     $tkp = 0;
 
-                    // SKB passing grade check handled separately or set static
                     $minCorrect = max(10, (int) floor($maxQuestions * 0.30));
                     $maxCorrect = max($minCorrect + 5, (int) floor($maxQuestions * 0.90));
                     $correctCount = $faker->numberBetween($minCorrect, $maxCorrect);
 
                     $total    = $correctCount * 5;
-                    $isPassed = true; // Placeholder for SKB logic
+                    $isPassed = true;
                 } else {
                     $twk      = $faker->numberBetween(10, 27) * 5; 
                     $tiu      = $faker->numberBetween(12, 31) * 5; 
@@ -445,7 +476,7 @@ class TryoutManagerController extends Controller
             ->map(function ($userAttempts) use ($tryout, $pgTwk, $pgTiu, $pgTkp) {
                 return $userAttempts->sortByDesc(function ($a) use ($tryout, $pgTwk, $pgTiu, $pgTkp) {
                     if ($tryout->category === 'skb') {
-                        $isPassed = 1; // Handled per requirements
+                        $isPassed = 1;
                         return sprintf('%d-%05d', $isPassed, $a->total_score);
                     } else {
                         $isPassed = ($a->twk_score >= $pgTwk && $a->tiu_score >= $pgTiu && $a->tkp_score >= $pgTkp) ? 1 : 0;
@@ -555,23 +586,18 @@ class TryoutManagerController extends Controller
                         $question = $questions[$questionId];
                         $category = strtoupper(trim($question->category ?? $question->type ?? $question->kategori ?? ''));
 
-                        // -- 1. LOGIKA SKB (Setiap Soal Benar = 5 Poin) --
                         if ($tryout->category === 'skb') {
                             $correctAnswer = strtoupper(trim((string) $question->correct_answer));
                             if ($userChoice === $correctAnswer) {
                                 $skbScore += 5;
                             }
-                        }
-                        // -- 2. LOGIKA SKD: TWK & TIU --
-                        elseif ($category === 'TWK' || $category === 'TIU') {
+                        } elseif ($category === 'TWK' || $category === 'TIU') {
                             $correctAnswer = strtoupper(trim((string) $question->correct_answer));
                             if ($userChoice === $correctAnswer) {
                                 if ($category === 'TWK') $twkScore += 5;
                                 if ($category === 'TIU') $tiuScore += 5;
                             }
-                        }
-                        // -- 3. LOGIKA SKD: TKP --
-                        elseif ($category === 'TKP') {
+                        } elseif ($category === 'TKP') {
                             $foundScore = false;
 
                             if (!empty($question->tkp_scores)) {
@@ -621,7 +647,6 @@ class TryoutManagerController extends Controller
                 }
             }
 
-            // Simpan hasil sesuai kategori TO
             if ($tryout->category === 'skb') {
                 $attempt->twk_score   = 0;
                 $attempt->tiu_score   = 0;

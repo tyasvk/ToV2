@@ -16,7 +16,6 @@ const tryoutList = computed(() => {
 const search = ref(props.filters?.search || '');
 
 const performSearch = () => {
-    // Arahkan ke route index utama (SKD)
     router.get(route('admin.tryouts.index'), { 
         search: search.value,
     }, { 
@@ -41,24 +40,45 @@ const editingId = ref(null);
 
 const form = useForm({
     title: '',
-    duration: 100, // SKD biasanya 100 menit
+    duration: 100,
     description: '',
     is_published: false,
     published_at: '',
     registration_start_at: '', 
     registration_end_at: '',   
     started_at: '',            
+    access_type: 'free', // 'free' | 'freemium' | 'paid'
     is_paid: false,
     price: 0,
     category: 'skd',
-    type: 'general'
+    type: 'free'
 });
+
+const setAccessType = (val) => {
+    form.access_type = val;
+    form.type = val;
+    if (val === 'free') {
+        form.is_paid = false;
+        form.price = 0;
+    } else {
+        form.is_paid = true;
+    }
+};
+
+const resolveAccessType = (tryout) => {
+    if (tryout.type === 'free') return 'free';
+    if (tryout.type === 'paid') return 'paid';
+    if (tryout.type === 'freemium') return 'freemium';
+    // Fallback untuk data lama (type === 'general' / null)
+    return tryout.is_paid ? 'freemium' : 'free';
+};
 
 const openCreateModal = () => {
     isEdit.value = false;
     editingId.value = null;
     form.reset();
     form.category = 'skd';
+    setAccessType('free');
     showModal.value = true;
 };
 
@@ -73,8 +93,10 @@ const openEditModal = (tryout) => {
     form.registration_start_at = tryout.registration_start_at ? tryout.registration_start_at.substring(0, 16) : '';
     form.registration_end_at = tryout.registration_end_at ? tryout.registration_end_at.substring(0, 16) : '';
     form.started_at = tryout.started_at ? tryout.started_at.substring(0, 16) : '';
-    form.is_paid = !!tryout.is_paid;
-    form.price = tryout.price;
+    
+    const resolvedType = resolveAccessType(tryout);
+    setAccessType(resolvedType);
+    form.price = resolvedType === 'free' ? 0 : tryout.price;
     form.category = 'skd';
     showModal.value = true;
 };
@@ -86,7 +108,9 @@ const closeModal = () => {
 };
 
 const submit = () => {
-    if (!form.is_paid) {
+    form.type = form.access_type;
+    form.is_paid = form.access_type !== 'free';
+    if (form.access_type === 'free') {
         form.price = 0;
     }
 
@@ -125,6 +149,17 @@ const formatCurrency = (price) => {
         currency: 'IDR',
         minimumFractionDigits: 0
     }).format(price);
+};
+
+const getBadgeInfo = (tryout) => {
+    const type = resolveAccessType(tryout);
+    if (type === 'paid') {
+        return { label: 'Berbayar', class: 'bg-indigo-50 text-indigo-600' };
+    }
+    if (type === 'freemium') {
+        return { label: 'Freemium', class: 'bg-amber-50 text-amber-600' };
+    }
+    return { label: 'Gratis (Full)', class: 'bg-emerald-50 text-emerald-600' };
 };
 </script>
 
@@ -211,10 +246,10 @@ const formatCurrency = (price) => {
                                     <td class="px-3 py-3">
                                         <div class="flex flex-col gap-0.5 items-start">
                                             <span class="px-2.5 py-0.5 rounded-full text-[9px] md:text-[10px] font-semibold tracking-wide"
-                                                  :class="tryout.is_paid ? 'bg-amber-50 text-amber-600' : 'bg-emerald-50 text-emerald-600'">
-                                                {{ tryout.is_paid ? 'Freemium' : 'Gratis' }}
+                                                  :class="getBadgeInfo(tryout).class">
+                                                {{ getBadgeInfo(tryout).label }}
                                             </span>
-                                            <span v-if="tryout.is_paid" class="text-[12px] font-semibold text-slate-800 mt-0.5">
+                                            <span v-if="resolveAccessType(tryout) !== 'free'" class="text-[12px] font-semibold text-slate-800 mt-0.5">
                                                 {{ formatCurrency(tryout.price) }}
                                             </span>
                                         </div>
@@ -308,7 +343,6 @@ const formatCurrency = (price) => {
                             <input v-model="form.title" type="text" class="w-full bg-[#F5F5F7] border-transparent rounded-[10px] px-3 py-2 text-[13px] font-medium focus:bg-white focus:border-[#007AFF] focus:ring-2 focus:ring-[#007AFF]/20 outline-none transition-all text-slate-900" placeholder="Contoh: Tryout SKD CPNS 2026" required />
                         </div>
 
-                        <!-- Menggabungkan Durasi dan Publikasi sejajar agar rapi setelah passing grade dihapus -->
                         <div class="grid grid-cols-2 gap-4">
                             <div>
                                 <label class="block text-[12px] font-semibold text-slate-700 mb-1.5">Durasi (Mnt) <span class="text-rose-500">*</span></label>
@@ -317,7 +351,7 @@ const formatCurrency = (price) => {
                             
                             <div>
                                 <label class="block text-[12px] font-semibold text-slate-700 mb-1.5">Publikasi</label>
-                                <div class="flex bg-[#F2F2F7] p-1 rounded-[10px] h-[37px]"> <!-- h-[37px] agar sejajar dengan input di sebelahnya -->
+                                <div class="flex bg-[#F2F2F7] p-1 rounded-[10px] h-[37px]">
                                     <button type="button" @click="form.is_published = false" :class="[!form.is_published ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500']" class="flex-1 rounded-[8px] text-[11px] font-semibold transition-all">Draft</button>
                                     <button type="button" @click="form.is_published = true" :class="[form.is_published ? 'bg-white text-emerald-600 shadow-sm' : 'text-slate-500']" class="flex-1 rounded-[8px] text-[11px] font-semibold transition-all">Live</button>
                                 </div>
@@ -328,33 +362,60 @@ const formatCurrency = (price) => {
                             <label class="block text-[12px] font-semibold text-slate-900 mb-2">Tipe Akses Pengguna <span class="text-rose-500">*</span></label>
                             
                             <div class="flex flex-col gap-2">
-                                <label class="p-3 border rounded-[12px] cursor-pointer transition-all"
-                                       :class="!form.is_paid ? 'bg-[#F0F4FF] border-[#007AFF]' : 'bg-white border-slate-200'">
-                                    <input type="radio" v-model="form.is_paid" :value="false" class="hidden">
-                                    <div class="flex items-center gap-2">
-                                        <div class="w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0" :class="!form.is_paid ? 'border-[#007AFF]' : 'border-slate-300'">
-                                            <div v-if="!form.is_paid" class="w-2 h-2 bg-[#007AFF] rounded-full"></div>
+                                <!-- Opsi 1: Gratis (Full Akses) -->
+                                <label @click="setAccessType('free')" class="p-3 border rounded-[12px] cursor-pointer transition-all"
+                                       :class="form.access_type === 'free' ? 'bg-emerald-50/70 border-emerald-500' : 'bg-white border-slate-200'">
+                                    <input type="radio" v-model="form.access_type" value="free" class="hidden">
+                                    <div class="flex items-start gap-2.5">
+                                        <div class="w-4 h-4 mt-0.5 rounded-full border-2 flex items-center justify-center shrink-0" :class="form.access_type === 'free' ? 'border-emerald-500' : 'border-slate-300'">
+                                            <div v-if="form.access_type === 'free'" class="w-2 h-2 bg-emerald-500 rounded-full"></div>
                                         </div>
-                                        <span class="font-semibold text-slate-900 text-[12px]">Gratis Terbatas (Hanya Skor)</span>
+                                        <div>
+                                            <span class="font-semibold text-slate-900 text-[12px] block">Gratis (Full Akses)</span>
+                                            <span class="text-[10px] text-slate-500 font-medium">Peserta gratis langsung dapat skor, pembahasan, peringkat, & sertifikat.</span>
+                                        </div>
                                     </div>
                                 </label>
 
-                                <label class="p-3 border rounded-[12px] cursor-pointer transition-all"
-                                       :class="form.is_paid ? 'bg-[#FFF8F0] border-amber-500' : 'bg-white border-slate-200'">
-                                    <input type="radio" v-model="form.is_paid" :value="true" class="hidden">
-                                    <div class="flex items-center gap-2">
-                                        <div class="w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0" :class="form.is_paid ? 'border-amber-500' : 'border-slate-300'">
-                                            <div v-if="form.is_paid" class="w-2 h-2 bg-amber-500 rounded-full"></div>
+                                <!-- Opsi 2: Freemium -->
+                                <label @click="setAccessType('freemium')" class="p-3 border rounded-[12px] cursor-pointer transition-all"
+                                       :class="form.access_type === 'freemium' ? 'bg-[#FFF8F0] border-amber-500' : 'bg-white border-slate-200'">
+                                    <input type="radio" v-model="form.access_type" value="freemium" class="hidden">
+                                    <div class="flex items-start gap-2.5">
+                                        <div class="w-4 h-4 mt-0.5 rounded-full border-2 flex items-center justify-center shrink-0" :class="form.access_type === 'freemium' ? 'border-amber-500' : 'border-slate-300'">
+                                            <div v-if="form.access_type === 'freemium'" class="w-2 h-2 bg-amber-500 rounded-full"></div>
                                         </div>
-                                        <span class="font-semibold text-slate-900 text-[12px]">Freemium (Sediakan Opsi Bayar)</span>
+                                        <div>
+                                            <span class="font-semibold text-slate-900 text-[12px] block">Freemium</span>
+                                            <span class="text-[10px] text-slate-500 font-medium">Gratis terbatas (hanya skor) dengan syarat, atau bayar untuk buka pembahasan.</span>
+                                        </div>
+                                    </div>
+                                </label>
+
+                                <!-- Opsi 3: Berbayar -->
+                                <label @click="setAccessType('paid')" class="p-3 border rounded-[12px] cursor-pointer transition-all"
+                                       :class="form.access_type === 'paid' ? 'bg-[#F0F4FF] border-[#007AFF]' : 'bg-white border-slate-200'">
+                                    <input type="radio" v-model="form.access_type" value="paid" class="hidden">
+                                    <div class="flex items-start gap-2.5">
+                                        <div class="w-4 h-4 mt-0.5 rounded-full border-2 flex items-center justify-center shrink-0" :class="form.access_type === 'paid' ? 'border-[#007AFF]' : 'border-slate-300'">
+                                            <div v-if="form.access_type === 'paid'" class="w-2 h-2 bg-[#007AFF] rounded-full"></div>
+                                        </div>
+                                        <div>
+                                            <span class="font-semibold text-slate-900 text-[12px] block">Berbayar</span>
+                                            <span class="text-[10px] text-slate-500 font-medium">Wajib beli paket atau berstatus Member aktif untuk mengerjakan & lihat pembahasan.</span>
+                                        </div>
                                     </div>
                                 </label>
                             </div>
                         </div>
 
-                        <div v-if="form.is_paid" class="animate-in fade-in slide-in-from-top-2 duration-300 ml-6">
-                            <label class="block text-[12px] font-semibold text-slate-700 mb-1.5">Harga Premium (Rp) <span class="text-rose-500">*</span></label>
-                            <input v-model="form.price" type="number" class="w-full bg-[#F5F5F7] border-transparent rounded-[10px] px-3 py-2 text-[13px] font-medium text-slate-900 focus:bg-white focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20 outline-none transition-all" placeholder="50000" />
+                        <div v-if="form.access_type !== 'free'" class="animate-in fade-in slide-in-from-top-2 duration-300 ml-6">
+                            <label class="block text-[12px] font-semibold text-slate-700 mb-1.5">
+                                {{ form.access_type === 'freemium' ? 'Harga Upgrade Premium (Rp)' : 'Harga Paket (Rp)' }} 
+                                <span class="text-rose-500">*</span>
+                            </label>
+                            <input v-model="form.price" type="number" min="1" required class="w-full bg-[#F5F5F7] border-transparent rounded-[10px] px-3 py-2 text-[13px] font-medium text-slate-900 focus:bg-white focus:border-[#007AFF] focus:ring-2 focus:ring-[#007AFF]/20 outline-none transition-all" placeholder="50000" />
+                            <div v-if="form.errors.price" class="text-rose-500 text-[10px] mt-1 font-bold">{{ form.errors.price }}</div>
                         </div>
 
                         <div class="pt-1">

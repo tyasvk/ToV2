@@ -24,20 +24,49 @@ const formatForDatetimeLocal = (dateString) => {
     return `${year}-${month}-${day}T${hours}:${minutes}`;
 };
 
+const resolveInitialAccessType = () => {
+    if (!props.tryout) return 'free';
+    if (['free', 'freemium', 'paid'].includes(props.tryout.type)) {
+        return props.tryout.type;
+    }
+    return props.tryout.is_paid ? 'freemium' : 'free';
+};
+
+const initialAccess = resolveInitialAccessType();
+
 const form = useForm({
     title: props.tryout?.title ?? '',
     description: props.tryout?.description ?? '',
     duration: props.tryout?.duration ?? 110,
-    is_paid: props.tryout?.is_paid ?? false,
-    price: props.tryout?.price ?? 0,
-    category: props.tryout?.category ?? 'skd', // SKD atau SKB
-    passing_grade: props.tryout?.passing_grade ?? null, // Khusus SKB
+    access_type: initialAccess,
+    type: initialAccess,
+    is_paid: initialAccess !== 'free',
+    price: initialAccess === 'free' ? 0 : (props.tryout?.price ?? 0),
+    category: props.tryout?.category ?? 'skd',
+    passing_grade: props.tryout?.passing_grade ?? null,
     started_at: formatForDatetimeLocal(props.tryout?.started_at), 
     end_date: formatForDatetimeLocal(props.tryout?.end_date), 
     is_published: props.tryout?.is_published ? true : false, 
 });
 
+const setAccessType = (val) => {
+    form.access_type = val;
+    form.type = val;
+    if (val === 'free') {
+        form.is_paid = false;
+        form.price = 0;
+    } else {
+        form.is_paid = true;
+    }
+};
+
 const submit = () => {
+    form.type = form.access_type;
+    form.is_paid = form.access_type !== 'free';
+    if (form.access_type === 'free') {
+        form.price = 0;
+    }
+
     if (props.tryout) {
         form.put(route('admin.tryouts.update', props.tryout.id));
     } else {
@@ -111,28 +140,45 @@ const submit = () => {
                 </div>
 
                 <div>
-                    <label class="block text-[10px] font-black uppercase tracking-[0.2em] text-slate-400 mb-2">Tipe Akses</label>
-                    <div class="flex items-center gap-4 h-[52px]">
+                    <label class="block text-[10px] font-black uppercase tracking-[0.2em] text-slate-400 mb-2">Tipe Akses Pengguna</label>
+                    <div class="grid grid-cols-3 gap-1.5 h-[52px] bg-slate-50 p-1 rounded-2xl">
                         <button 
                             type="button"
-                            @click="form.is_paid = !form.is_paid"
-                            :class="form.is_paid ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-400'"
-                            class="flex-1 h-full rounded-2xl text-[10px] font-black uppercase tracking-widest transition-all"
+                            @click="setAccessType('free')"
+                            :class="form.access_type === 'free' ? 'bg-emerald-600 text-white shadow-sm' : 'text-slate-500 hover:bg-white/60'"
+                            class="h-full rounded-xl text-[10px] font-black uppercase tracking-wider transition-all"
                         >
-                            {{ form.is_paid ? 'Berbayar' : 'Gratis' }}
+                            Gratis (Full)
+                        </button>
+                        <button 
+                            type="button"
+                            @click="setAccessType('freemium')"
+                            :class="form.access_type === 'freemium' ? 'bg-amber-500 text-white shadow-sm' : 'text-slate-500 hover:bg-white/60'"
+                            class="h-full rounded-xl text-[10px] font-black uppercase tracking-wider transition-all"
+                        >
+                            Freemium
+                        </button>
+                        <button 
+                            type="button"
+                            @click="setAccessType('paid')"
+                            :class="form.access_type === 'paid' ? 'bg-slate-900 text-white shadow-sm' : 'text-slate-500 hover:bg-white/60'"
+                            class="h-full rounded-xl text-[10px] font-black uppercase tracking-wider transition-all"
+                        >
+                            Berbayar
                         </button>
                     </div>
                 </div>
             </div>
 
             <Transition name="slide-fade">
-                <div v-if="form.is_paid">
+                <div v-if="form.access_type !== 'free'">
                     <label class="block text-[10px] font-black uppercase tracking-[0.2em] text-slate-400 mb-2">Harga Jual (IDR)</label>
                     <div class="relative">
                         <span class="absolute left-5 top-1/2 -translate-y-1/2 font-black text-slate-400 text-sm">Rp</span>
                         <input 
                             v-model="form.price" 
                             type="number" 
+                            min="1"
                             placeholder="50000"
                             class="w-full pl-12 pr-5 py-4 bg-slate-50 border-none rounded-2xl text-sm font-black text-slate-900 focus:ring-2 focus:ring-indigo-500/20 transition-all"
                         >

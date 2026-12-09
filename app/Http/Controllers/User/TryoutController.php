@@ -116,10 +116,14 @@ class TryoutController extends Controller
     }
 
     /**
-     * Helper untuk mengecek apakah user memiliki Akses Premium (Sudah Bayar / VIP)
+     * Helper untuk mengecek apakah user memiliki Akses Premium (Sudah Bayar / VIP / Tryout Tipe Gratis)
      */
     private function hasPremiumAccess(Tryout $tryout)
     {
+        if ($tryout->type === 'free') {
+            return true;
+        }
+
         $user = auth()->user();
         
         if ($user->membership_expires_at && now()->lt($user->membership_expires_at)) {
@@ -250,7 +254,7 @@ class TryoutController extends Controller
 
         $myTryouts->transform(function ($tryout) use ($userId, $userEmail, $isPremiumMember) {
             $hasPremium = false;
-            if ($isPremiumMember) {
+            if ($isPremiumMember || $tryout->type === 'free') {
                 $hasPremium = true;
             } else {
                 $hasPremium = \App\Models\Transaction::where('tryout_id', $tryout->id)
@@ -265,7 +269,7 @@ class TryoutController extends Controller
             $maxAttempts = $hasPremium ? 3 : 1;
             if ($tryout->type === 'akbar') $maxAttempts = 1;
 
-            $tryout->user_access_type = $hasPremium ? 'Premium' : 'Gratis';
+            $tryout->user_access_type = $tryout->type === 'free' ? 'Gratis (Full Akses)' : ($hasPremium ? 'Premium' : 'Gratis');
             $tryout->max_attempts = $maxAttempts;
             $tryout->remaining_attempts = max(0, $maxAttempts - $tryout->attempts_count);
 
@@ -324,8 +328,10 @@ class TryoutController extends Controller
                 'id' => 'gratis',
                 'name' => 'Gratis',
                 'price' => 0,
-                'description' => 'Akses 1x pengerjaan tanpa pembahasan lengkap.',
-                'is_premium' => false
+                'description' => $tryout->type === 'free'
+                    ? 'Akses 3x pengerjaan, pembahasan lengkap, ranking, & sertifikat.'
+                    : 'Akses 1x pengerjaan tanpa pembahasan lengkap.',
+                'is_premium' => $tryout->type === 'free'
             ],
             [
                 'id' => 'premium',
@@ -587,7 +593,7 @@ class TryoutController extends Controller
 
         $tryouts->getCollection()->transform(function ($tryout) use ($userId, $userEmail, $isPremiumMember) {
             $hasPremium = false;
-            if ($isPremiumMember) {
+            if ($isPremiumMember || $tryout->type === 'free') {
                 $hasPremium = true;
             } else {
                 $hasPremium = \App\Models\Transaction::where('tryout_id', $tryout->id)
@@ -604,7 +610,7 @@ class TryoutController extends Controller
                 $maxAttempts = 1;
             }
 
-            $tryout->user_access_type = $hasPremium ? 'Premium' : 'Gratis';
+            $tryout->user_access_type = $tryout->type === 'free' ? 'Gratis (Full Akses)' : ($hasPremium ? 'Premium' : 'Gratis');
             $tryout->max_attempts = $maxAttempts;
             $tryout->remaining_attempts = max(0, $maxAttempts - $tryout->attempts_count);
 
@@ -1398,10 +1404,9 @@ class TryoutController extends Controller
                 ->with('error', 'Papan Peringkat hanya tersedia untuk pengguna berbayar (Premium). Silakan beli paket ini terlebih dahulu.');
         }
 
-        $maxSeconds = $this->getMaxDurationSeconds($tryout); // Maksimal 100 menit (6000 detik)
+        $maxSeconds = $this->getMaxDurationSeconds($tryout);
         $cutoffTime = now()->subSeconds($maxSeconds);
 
-        // Otomatis selesaikan sesi peserta yang keluar ujian & tidak kembali melewati batas 100 menit
         $abandonedAttempts = ExamAttempt::where('tryout_id', $tryout->id)
             ->whereNull('completed_at')
             ->where('created_at', '<=', $cutoffTime)
