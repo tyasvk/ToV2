@@ -1,7 +1,8 @@
 <script setup>
-import { ref, computed } from 'vue';
-import { Head, Link, router } from '@inertiajs/vue3';
+import { ref, computed, onMounted } from 'vue';
+import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
+import Swal from 'sweetalert2';
 
 // --- PROPS DARI CONTROLLER ---
 const props = defineProps({
@@ -19,9 +20,46 @@ const props = defineProps({
     }
 });
 
+const page = usePage();
 const searchQuery = ref('');
 const activeTab = ref('catalog'); 
-const isClaiming = ref(null); // Menyimpan ID tryout yang sedang loading klaim
+const isClaiming = ref(null);
+
+const showMilikSayaPopup = (customText = null) => {
+    Swal.fire({
+        title: 'Berhasil Ditambahkan',
+        text: customText || 'Silahkan akses tryout pada tab Milik Saya.',
+        icon: 'success',
+        confirmButtonText: 'Mengerti',
+        buttonsStyling: false,
+        customClass: {
+            popup: 'rounded-[24px] border border-black/5 shadow-[0_10px_40px_rgba(0,0,0,0.1)] p-6 font-sans',
+            title: 'font-bold text-[#1D1D1F] tracking-tight text-[20px]',
+            htmlContainer: 'text-[#86868B] font-medium text-[14px] mt-1',
+            confirmButton: 'rounded-full font-semibold text-[14px] py-3 px-8 transition-all bg-[#007AFF] text-white hover:bg-[#0062CC]',
+        }
+    });
+};
+
+onMounted(() => {
+    const urlParams = new URLSearchParams(window.location.search);
+    const tabParam = urlParams.get('tab');
+    const popupParam = urlParams.get('popup');
+    const flashPopup = page.props.flash?.tryout_popup;
+
+    if (tabParam === 'my_tryouts' || flashPopup) {
+        activeTab.value = 'my_tryouts';
+    }
+
+    if (flashPopup || popupParam === '1') {
+        showMilikSayaPopup(flashPopup);
+
+        const cleanUrl = new URL(window.location.href);
+        cleanUrl.searchParams.delete('tab');
+        cleanUrl.searchParams.delete('popup');
+        window.history.replaceState({}, '', cleanUrl.toString());
+    }
+});
 
 // --- 1. SINKRONISASI DATA KATALOG ---
 const availableCatalogTryouts = computed(() => {
@@ -87,8 +125,8 @@ const claimTryout = (tryoutId) => {
         preserveScroll: true,
         onSuccess: () => {
             isClaiming.value = null;
-            // Pindahkan tampilan ke tab Milik Saya setelah sukses klaim
             activeTab.value = 'my_tryouts';
+            showMilikSayaPopup();
         },
         onError: () => {
             isClaiming.value = null;
@@ -101,7 +139,6 @@ const claimTryout = (tryoutId) => {
     <Head title="Katalog Tryout - CPNS Nusantara" />
 
     <AuthenticatedLayout>
-        <!-- Background menyatu dengan layout utama -->
         <div class="w-full pb-24 md:pb-12 animate-in fade-in duration-500">
             
             <div class="max-w-[1400px] mx-auto px-3 sm:px-4 md:px-5 pt-4 md:pt-6 space-y-4">
@@ -265,8 +302,8 @@ const claimTryout = (tryoutId) => {
                                             Mulai
                                         </Link>
                                         
-                                        <!-- Tombol Riwayat Khusus Premium Yang Sudah Pernah Dikerjakan -->
-                                        <Link v-if="tryout.user_access_type === 'Premium' && getAttemptCount(tryout) > 0" 
+                                        <!-- Tombol Riwayat Khusus Premium / Gratis Full Akses Yang Sudah Pernah Dikerjakan -->
+                                        <Link v-if="(tryout.user_access_type === 'Premium' || tryout.user_access_type === 'Gratis (Full Akses)') && getAttemptCount(tryout) > 0" 
                                               :href="route('tryout.history.detail', tryout.id)" 
                                               class="flex-1 py-2 bg-[#F2F2F7] hover:bg-[#E3E3E8] text-slate-700 rounded-full text-[12px] font-semibold transition-colors active:scale-95 text-center">
                                             Riwayat

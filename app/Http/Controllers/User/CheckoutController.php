@@ -26,9 +26,50 @@ class CheckoutController extends Controller
             'ultimate pass' => 'Mahapatih',
             'standard pro'  => 'Satria',
         ];
-        $rawPlanName = $transaction->metadata['plan_name'] ?? '';
+        $metadata = is_string($transaction->metadata)
+            ? (json_decode($transaction->metadata, true) ?? [])
+            : ($transaction->metadata ?? []);
+
+        $rawPlanName = $metadata['plan_name'] ?? '';
         $nusantaraName = $planMapping[strtolower(trim($rawPlanName))] ?? $rawPlanName;
-        return $transaction->tryout?->title ?? $nusantaraName ?? $transaction->description ?? 'Paket Belajar';
+
+        if (!empty($transaction->tryout?->title)) {
+            return $transaction->tryout->title;
+        }
+        if (!empty($nusantaraName)) {
+            return $nusantaraName;
+        }
+        if ($transaction->type === 'bundling' || !empty($metadata['is_bundling'])) {
+            return 'Paket Bundling Tryout';
+        }
+
+        return $transaction->description ?? 'Paket Belajar';
+    }
+
+    private function redirectAfterSuccess(Transaction $transaction)
+    {
+        $metadata = is_string($transaction->metadata)
+            ? (json_decode($transaction->metadata, true) ?? [])
+            : ($transaction->metadata ?? []);
+        $itemName = $this->resolveItemName($transaction);
+
+        if (isset($metadata['type']) && $metadata['type'] === 'membership') {
+            return redirect()->route('dashboard')->with('success', "Akses $itemName Aktif!");
+        }
+
+        $transaction->loadMissing('tryout');
+
+        $isSkb = ($transaction->tryout && $transaction->tryout->category === 'skb');
+        if (!$isSkb && $transaction->type === 'bundling') {
+            $isSkb = Transaction::where('invoice_code', 'LIKE', $transaction->invoice_code . '-%')
+                ->whereHas('tryout', fn ($q) => $q->where('category', 'skb'))
+                ->exists();
+        }
+
+        $redirectRoute = $isSkb ? 'tryout.skb.index' : 'tryout.index';
+
+        return redirect()->route($redirectRoute, ['tab' => 'my_tryouts'])
+            ->with('tryout_popup', 'Silahkan akses tryout pada tab Milik Saya.');
     }
 
     public function show(Transaction $transaction)
@@ -36,18 +77,21 @@ class CheckoutController extends Controller
         if ($transaction->user_id !== auth()->id()) abort(403);
 
         $user = User::find(auth()->id());
+        $transaction->load(['tryout']);
         $itemName = $this->resolveItemName($transaction);
 
         if (in_array($transaction->status, ['paid', 'success'])) {
-            return redirect()->route('dashboard')->with('success', "Akses $itemName Aktif!");
+            return $this->redirectAfterSuccess($transaction);
         }
 
-        $transaction->load(['tryout']); 
+        $metadata = is_string($transaction->metadata)
+            ? (json_decode($transaction->metadata, true) ?? [])
+            : ($transaction->metadata ?? []);
 
-        $jumlahOrang = $transaction->metadata['jumlah_orang'] ?? 1;
-        $tokenAfiliasi = $transaction->metadata['token_afiliasi'] ?? null;
+        $jumlahOrang = $metadata['jumlah_orang'] ?? 1;
+        $tokenAfiliasi = $metadata['token_afiliasi'] ?? null;
         
-        $hargaDasar = $transaction->metadata['base_price'] ?? $transaction->amount;
+        $hargaDasar = $metadata['base_price'] ?? $transaction->amount;
         $totalHarga = $hargaDasar * $jumlahOrang;
         $persenDiskon = 0;
 
@@ -79,7 +123,7 @@ class CheckoutController extends Controller
             }
         }
 
-        $finalTagihan = $hargaSetelahGrup - $potonganToken;
+        $finalTagihan = max(0, $hargaSetelahGrup - $potonganToken);
         
         if ($transaction->amount != $finalTagihan) {
             $transaction->update(['amount' => $finalTagihan]);
@@ -100,7 +144,7 @@ class CheckoutController extends Controller
             $this->initMidtrans();
             $params = [
                 'transaction_details' => [
-                    'order_id' => $transaction->invoice_code . '-' . time(), // Dibuat unik dengan timestamp
+                    'order_id' => $transaction->invoice_code . '-' . time(),
                     'gross_amount' => $totalToPay
                 ],
                 'item_details' => [
@@ -124,15 +168,19 @@ class CheckoutController extends Controller
             }
         }
 
+        $isBundling = ($transaction->type === 'bundling') || !empty($metadata['is_bundling']);
+
         return Inertia::render('User/Checkout/Show', [
             'transaction' => [
-                'id' => $transaction->id, 
-                'amount' => $transaction->amount, 
+                'id'           => $transaction->id, 
+                'amount'       => $transaction->amount, 
                 'total_amount' => $transaction->total_amount,
                 'invoice_code' => $transaction->invoice_code,
-                'snap_token' => $transaction->snap_token, 
-                'description' => $itemName, 
-                'tryout_id' => $transaction->tryout_id,
+                'snap_token'   => $transaction->snap_token, 
+                'description'  => $itemName, 
+                'tryout_id'    => $transaction->tryout_id,
+                'category'     => $transaction->tryout?->category ?? 'skd',
+                'is_bundling'  => $isBundling,
             ],
             'user_balance' => $user->balance,
         ]);
@@ -192,20 +240,35 @@ class CheckoutController extends Controller
             ->with('success', 'Berhasil membuat pesanan bundling!');
     }
 
-public function process(Request $request, Transaction $transaction)
+    public function process(Request $request, Transaction $transaction)
     {
+        if ($transaction->user_id !== auth()->id()) abort(403);
+
         $request->validate(['payment_method' => 'required|in:wallet,midtrans']);
+
+        if (in_array($transaction->status, ['paid', 'success'])) {
+            return $this->redirectAfterSuccess($transaction);
+        }
         
         if ($request->payment_method === 'wallet') {
             $user = User::find(auth()->id());
+            $amountToDeduct = (int) $transaction->amount;
             
-            if ($user->balance < $transaction->total_amount) {
+            if ($user->balance < $amountToDeduct) {
                 return back()->withErrors(['message' => 'Saldo tidak cukup.']);
             }
 
-            DB::transaction(function () use ($user, $transaction) {
-                // Potong saldo sesuai total_amount yang sudah termasuk fee & diskon
-                $user->decrement('balance', $transaction->total_amount);
+            DB::transaction(function () use ($user, $transaction, $amountToDeduct) {
+                $user->decrement('balance', $amountToDeduct);
+
+                WalletTransaction::create([
+                    'user_id'       => $user->id,
+                    'type'          => 'debit',
+                    'amount'        => $amountToDeduct,
+                    'description'   => 'Pembayaran: ' . $this->resolveItemName($transaction),
+                    'status'        => 'success',
+                    'proof_payment' => 'WALLET-SYSTEM',
+                ]);
                 
                 $transaction->update(['status' => 'paid', 'payment_method' => 'wallet']);
                 
@@ -214,40 +277,31 @@ public function process(Request $request, Transaction $transaction)
                         ->update(['status' => 'paid', 'payment_method' => 'wallet']);
                 }
                 
-                // ============================================================
-                // LOGIKA AKTIVASI MEMBERSHIP
-                // ============================================================
-                $metadata = is_string($transaction->metadata) ? json_decode($transaction->metadata, true) : $transaction->metadata;
+                $metadata = is_string($transaction->metadata)
+                    ? (json_decode($transaction->metadata, true) ?? [])
+                    : ($transaction->metadata ?? []);
                 
                 if (isset($metadata['type']) && $metadata['type'] === 'membership') {
                     $durationDays = $metadata['days'] ?? 0;
                     
-                    // Cek apakah user sudah punya masa aktif sebelumnya
                     $hasActiveMembership = $user->membership_expires_at && Carbon::parse($user->membership_expires_at)->isFuture();
                     $currentExpiry = $hasActiveMembership ? Carbon::parse($user->membership_expires_at) : now();
                     
-                    // Tambahkan masa aktif (bypass Mass-Assignment dengan save)
                     $user->membership_expires_at = $currentExpiry->addDays($durationDays);
                     $user->save();
                     
                     Log::info("DEBUG MEMBERSHIP: Berhasil aktivasi paket {$metadata['plan_name']} untuk user {$user->id} via Dompet.");
                 }
-                // ============================================================
 
-                // ============================================================
-                // LOGIKA KOMISI AFILIASI (DAFTAR & VOUCHER)
-                // ============================================================
                 Log::info("DEBUG KOMISI: Memproses transaksi {$transaction->id} untuk user {$user->id}");
 
-                // Hitung total *pembelian* produk (Tryout/Bundle) yang berstatus sukses/lunas
                 $totalProductPurchases = Transaction::where('user_id', $user->id)
                     ->whereIn('status', ['paid', 'success'])
-                    ->whereNotNull('tryout_id') // Asumsi Tryout/Paket saja, bukan Topup Wallet
+                    ->whereNotNull('tryout_id')
                     ->count();
 
                 Log::info("DEBUG KOMISI: Total Pembelian Produk = {$totalProductPurchases}");
 
-                // 1. KOMISI PENDAFTARAN (PEMBELIAN PERTAMA = Rp 2.500)
                 $komisiPendaftaran = 0;
                 $uplinePendaftaran = null;
 
@@ -261,11 +315,9 @@ public function process(Request $request, Transaction $transaction)
                     }
                 }
 
-                // 2. KOMISI PENGGUNAAN VOUCHER AFILIASI (Setiap Transaksi Valid = Rp 2.000)
                 $komisiVoucher = 0;
                 $uplineVoucher = null;
 
-                // $transaction->referrer_id diisi saat controller Show mengeksekusi potongan harga
                 if ($transaction->referrer_id) {
                     $uplineVoucher = User::find($transaction->referrer_id);
                     if ($uplineVoucher) {
@@ -273,11 +325,8 @@ public function process(Request $request, Transaction $transaction)
                     }
                 }
 
-                // 3. EKSEKUSI PENAMBAHAN SALDO KOMISI KE UPLINE
-                // Skenario: Jika Upline pendaftaran sama dengan Upline Voucher (Bisa dapat 4500 sekaligus)
                 if ($uplinePendaftaran && $uplineVoucher && $uplinePendaftaran->id === $uplineVoucher->id) {
-                    
-                    $totalKomisi = $komisiPendaftaran + $komisiVoucher; // 2500 + 2000 = 4500
+                    $totalKomisi = $komisiPendaftaran + $komisiVoucher;
                     $uplinePendaftaran->increment('affiliate_balance', $totalKomisi);
                     
                     WalletTransaction::create([
@@ -290,9 +339,6 @@ public function process(Request $request, Transaction $transaction)
                     Log::info("DEBUG KOMISI: SUKSES transfer Rp{$totalKomisi} (Daftar+Voucher) ke Upline ID {$uplinePendaftaran->id}");
 
                 } else {
-                    // Skenario: Upline Pendaftaran & Voucher Berbeda, ATAU hanya dapat salah satu
-                    
-                    // Eksekusi Komisi Pendaftaran
                     if ($komisiPendaftaran > 0 && $uplinePendaftaran) {
                         $uplinePendaftaran->increment('affiliate_balance', $komisiPendaftaran);
                         WalletTransaction::create([
@@ -305,7 +351,6 @@ public function process(Request $request, Transaction $transaction)
                         Log::info("DEBUG KOMISI: SUKSES transfer Daftar Rp{$komisiPendaftaran} ke Upline ID {$uplinePendaftaran->id}");
                     }
 
-                    // Eksekusi Komisi Voucher
                     if ($komisiVoucher > 0 && $uplineVoucher) {
                         $uplineVoucher->increment('affiliate_balance', $komisiVoucher);
                         WalletTransaction::create([
@@ -322,11 +367,9 @@ public function process(Request $request, Transaction $transaction)
                 if ($komisiPendaftaran === 0 && $komisiVoucher === 0) {
                      Log::info("DEBUG KOMISI: Tidak ada komisi yang memenuhi syarat pada transaksi ini.");
                 }
-                // ============================================================
-
             });
             
-            return redirect()->route('dashboard')->with('success', 'Pembayaran Berhasil! Akses Anda telah aktif.');
+            return $this->redirectAfterSuccess($transaction->fresh());
         }
         
         return back();

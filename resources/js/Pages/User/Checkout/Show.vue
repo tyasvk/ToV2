@@ -27,9 +27,7 @@ const loadMidtransScript = () => {
     if (document.getElementById('midtrans-script')) return; 
 
     const script = document.createElement('script');
-    // MENGGUNAKAN URL PRODUCTION (Tanpa kata sandbox)
     script.src = 'https://app.midtrans.com/snap/snap.js';
-    // MENGGUNAKAN CLIENT KEY PRODUCTION ANDA
     script.setAttribute('data-client-key', 'Mid-client-sYattwxjbV1gCt1Q');
     script.id = 'midtrans-script';
     document.head.appendChild(script);
@@ -143,7 +141,11 @@ const handleMidtransPayment = () => {
     window.snap.pay(props.transaction.snap_token, {
         onSuccess: function(result) {
             isProcessing.value = false;
-            router.visit(route('dashboard'));
+            if (isMembership.value) {
+                router.visit(route('dashboard'));
+            } else {
+                router.visit(route('tryout.index', { tab: 'my_tryouts', popup: 1 }));
+            }
         },
         onPending: function(result) {
             isProcessing.value = false;
@@ -178,7 +180,6 @@ const handleMidtransPayment = () => {
     <Head title="Checkout Pembayaran - CPNS Nusantara" />
 
     <AuthenticatedLayout>
-        <!-- Background khas Apple (#F2F2F7 atau Transparent agar menyatu) -->
         <div class="w-full bg-transparent pb-24 md:pb-32 font-sans animate-in fade-in duration-500">
             
             <div class="max-w-5xl mx-auto px-4 sm:px-6 pt-6 md:pt-10 space-y-6 md:space-y-8">
@@ -297,7 +298,7 @@ const handleMidtransPayment = () => {
                                     </span>
                                 </div>
 
-                                <div class="w-full h-px bg-black/5"></div> <!-- Garis Pemisah -->
+                                <div class="w-full h-px bg-black/5"></div>
 
                                 <div class="flex justify-between items-center">
                                     <span class="text-[11px] text-[#86868B] font-semibold uppercase tracking-wider">

@@ -183,8 +183,8 @@ class TryoutController extends Controller
         }
 
         $redirectRoute = $tryout->category === 'skb' ? 'tryout.skb.index' : 'tryout.index';
-        return redirect()->route($redirectRoute, ['tab' => 'owned'])
-            ->with('success', 'Paket tryout gratis berhasil ditambahkan ke Milik Saya!');
+        return redirect()->route($redirectRoute, ['tab' => 'my_tryouts'])
+            ->with('tryout_popup', 'Silahkan akses tryout pada tab Milik Saya.');
     }
 
     /**
@@ -200,7 +200,7 @@ class TryoutController extends Controller
 
         $exists = Transaction::where('user_id', $user->id)->where('tryout_id', $tryout->id)->where('status', 'paid')->exists();
         if ($exists) {
-            return back()->with('success', 'Tryout sudah berhasil diklaim sebelumnya.');
+            return back()->with('tryout_popup', 'Silahkan akses tryout pada tab Milik Saya.');
         }
 
         Transaction::create([
@@ -217,7 +217,7 @@ class TryoutController extends Controller
             ]
         ]);
 
-        return back()->with('success', 'Tryout berhasil diklaim ke daftar Milik Saya!');
+        return back()->with('tryout_popup', 'Silahkan akses tryout pada tab Milik Saya.');
     }
 
     /**
@@ -591,7 +591,8 @@ class TryoutController extends Controller
             });
 
             $redirectRoute = $tryout->category === 'skb' ? 'tryout.skb.index' : 'tryout.index';
-            return redirect()->route($redirectRoute)->with('success', 'Pembelian berhasil!');
+            return redirect()->route($redirectRoute, ['tab' => 'my_tryouts'])
+                ->with('tryout_popup', 'Silahkan akses tryout pada tab Milik Saya.');
         }
 
         $transaction = Transaction::create([
@@ -1382,7 +1383,8 @@ class TryoutController extends Controller
                 }
             });
 
-            return redirect()->route('tryout.index')->with('success', 'Paket bundling berhasil dibeli dengan Saldo Dompet!');
+            return redirect()->route('tryout.index', ['tab' => 'my_tryouts'])
+                ->with('tryout_popup', 'Silahkan akses tryout pada tab Milik Saya.');
         }
 
         $transaction = \App\Models\Transaction::create([
