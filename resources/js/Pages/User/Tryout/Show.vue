@@ -1,14 +1,78 @@
 <script setup>
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
-import { Head, Link } from '@inertiajs/vue3';
+import { Head, Link, router } from '@inertiajs/vue3';
+import { computed, ref } from 'vue';
 
 const props = defineProps({
     tryout: Object,
     is_registration_closed: Boolean,
-    packages: Array,
-    registrationStatus: String, // Status dari TryoutRegistration (pending, approved, rejected, null)
-    hasPaid: Boolean            // Apakah user sudah membeli paket Premium
+    packages: {
+        type: Array,
+        default: () => []
+    },
+    registrationStatus: String,
+    hasPaid: Boolean
 });
+
+const claiming = ref(false);
+
+const accessType = computed(() => {
+    if (props.tryout?.type === 'free' || !props.tryout?.is_paid) return 'free';
+    if (props.tryout?.type === 'paid') return 'paid';
+    return 'freemium';
+});
+
+const isFullFree = computed(() => accessType.value === 'free');
+
+const displayedPackages = computed(() => {
+    // 1. Paket GRATIS (Full Akses) -> 1 kartu gratis dengan manfaat penuh
+    if (accessType.value === 'free') {
+        const freePkg = props.packages?.find(p => !p.is_premium);
+        return [
+            {
+                id: freePkg?.id ?? 'free-full',
+                name: 'Gratis (Full Akses)',
+                price: 0,
+                is_premium: false,
+                is_full_free: true,
+            }
+        ];
+    }
+
+    // 2. Paket BERBAYAR -> 1 kartu berbayar
+    if (accessType.value === 'paid') {
+        const paidPkg = props.packages?.find(p => p.is_premium);
+        return [
+            {
+                id: paidPkg?.id ?? 'paid-only',
+                name: paidPkg?.name ?? 'Akses Premium',
+                price: paidPkg?.price ?? props.tryout.price ?? 0,
+                is_premium: true,
+                is_full_free: false,
+            }
+        ];
+    }
+
+    // 3. Paket FREEMIUM -> 2 kartu (Gratis Terbatas & Rekomendasi Premium)
+    if (props.packages && props.packages.length > 0) {
+        return props.packages;
+    }
+
+    return [
+        { id: 'freemium-free', name: 'Gratis Terbatas', price: 0, is_premium: false, is_full_free: false },
+        { id: 'freemium-paid', name: 'Akses Premium', price: props.tryout.price ?? 50000, is_premium: true, is_full_free: false },
+    ];
+});
+
+const claimFree = () => {
+    if (claiming.value) return;
+    claiming.value = true;
+    router.post(route('tryout.claim-free', props.tryout.id), {}, {
+        onFinish: () => {
+            claiming.value = false;
+        }
+    });
+};
 
 const formatCurrency = (price) => {
     if (!price || price === 0) return 'Gratis';
@@ -30,14 +94,15 @@ const formatDate = (dateString) => {
     }) + ' WIB';
 };
 
-const getFeatures = (isPremium) => {
+const getFeatures = (pkg) => {
+    const hasFullBenefit = pkg.is_premium || pkg.is_full_free;
     return [
         { name: 'Akses sistem CAT & Timer', included: true },
-        { name: isPremium ? 'Bisa dikerjakan 3 kali' : 'Hanya 1 kali pengerjaan', included: true },
-        { name: 'Perangkingan Nasional, Provinsi, Instansi', included: isPremium },
-        { name: 'Pembahasan Soal Lengkap', included: isPremium },
-        { name: 'Sertifikat Digital', included: isPremium },
-        { name: 'Tidak perlu upload persyaratan', included: isPremium },
+        { name: hasFullBenefit ? 'Bisa dikerjakan 3 kali' : 'Hanya 1 kali pengerjaan', included: true },
+        { name: 'Perangkingan Nasional, Provinsi, Instansi', included: hasFullBenefit },
+        { name: 'Pembahasan Soal Lengkap', included: hasFullBenefit },
+        { name: 'Sertifikat Digital', included: hasFullBenefit },
+        { name: 'Tidak perlu upload persyaratan', included: hasFullBenefit },
     ];
 };
 </script>
@@ -52,7 +117,7 @@ const getFeatures = (isPremium) => {
                 
                 <!-- Navigasi -->
                 <div class="mb-5 sm:mb-6">
-                    <Link :href="route('tryout.index')" class="inline-flex items-center gap-1 text-[#0071e3] hover:opacity-80 text-[14px] sm:text-[15px] font-medium transition-opacity">
+                    <Link :href="tryout.category === 'skb' ? route('tryout.skb.index') : route('tryout.index')" class="inline-flex items-center gap-1 text-[#0071e3] hover:opacity-80 text-[14px] sm:text-[15px] font-medium transition-opacity">
                         <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 -ml-1" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
                         </svg>
@@ -87,7 +152,7 @@ const getFeatures = (isPremium) => {
                                 <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
                             </svg>
                             <span class="text-[10px] sm:text-[11px] text-[#86868b] font-semibold uppercase tracking-wider mb-0.5">Total Soal</span>
-                            <span class="text-[#1d1d1f] font-semibold text-[13px] sm:text-[15px]">110 Butir</span>
+                            <span class="text-[#1d1d1f] font-semibold text-[13px] sm:text-[15px]">{{ tryout.questions_count || 110 }} Butir</span>
                         </div>
 
                         <div class="bg-white rounded-[16px] sm:rounded-[18px] p-3 sm:p-4 flex flex-col items-center justify-center text-center shadow-[0_2px_8px_rgba(0,0,0,0.03)] border border-[#d2d2d7]/40">
@@ -118,7 +183,9 @@ const getFeatures = (isPremium) => {
 
                 <!-- Bagian Opsi Akses -->
                 <div class="pb-12">
-                    <h2 class="text-[17px] sm:text-[19px] font-semibold text-center text-[#1d1d1f] mb-4 sm:mb-5 tracking-tight">Opsi Akses</h2>
+                    <h2 class="text-[17px] sm:text-[19px] font-semibold text-center text-[#1d1d1f] mb-4 sm:mb-5 tracking-tight">
+                        {{ isFullFree ? 'Akses Paket' : 'Opsi Akses' }}
+                    </h2>
                     
                     <div v-if="is_registration_closed && tryout.registration_start_at && tryout.registration_end_at" 
                          class="max-w-sm mx-auto bg-white rounded-[20px] p-6 text-center shadow-[0_2px_8px_rgba(0,0,0,0.03)] border border-[#d2d2d7]/40">
@@ -131,21 +198,28 @@ const getFeatures = (isPremium) => {
                         <p class="text-[#86868b] text-[13px]">Sesi untuk tryout ini sudah tidak menerima pendaftaran baru.</p>
                     </div>
 
-                    <div v-else class="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-5 max-w-3xl mx-auto">
+                    <div v-else 
+                         class="grid gap-3 sm:gap-5 mx-auto"
+                         :class="displayedPackages.length === 1 ? 'grid-cols-1 max-w-md' : 'grid-cols-1 md:grid-cols-2 max-w-3xl'">
                         
                         <!-- Card Paket -->
-                        <div v-for="pkg in packages" :key="pkg.id"
+                        <div v-for="pkg in displayedPackages" :key="pkg.id"
                              class="bg-white rounded-[20px] sm:rounded-[22px] p-5 sm:p-7 flex flex-col justify-between transition-all duration-300 border shadow-[0_2px_12px_rgba(0,0,0,0.03)]"
-                             :class="pkg.is_premium ? 'border-[#0071e3]' : 'border-[#d2d2d7]/50 hover:border-[#d2d2d7]'">
+                             :class="pkg.is_premium ? 'border-[#0071e3]' : (pkg.is_full_free ? 'border-emerald-500/70' : 'border-[#d2d2d7]/50 hover:border-[#d2d2d7]')">
                             
                             <!-- Header & Harga -->
                             <div class="text-center relative">
-                                <!-- Badge Rekomendasi khusus Premium -->
-                                <div v-if="pkg.is_premium" class="mb-1.5">
+                                <div v-if="pkg.is_premium && displayedPackages.length > 1" class="mb-1.5">
                                     <span class="inline-block bg-[#0071e3]/10 text-[#0071e3] text-[10px] sm:text-[11px] font-bold px-2.5 py-0.5 rounded-full tracking-wide">
                                         REKOMENDASI
                                     </span>
                                 </div>
+                                <div v-else-if="pkg.is_full_free" class="mb-1.5">
+                                    <span class="inline-block bg-emerald-500/10 text-emerald-600 text-[10px] sm:text-[11px] font-bold px-2.5 py-0.5 rounded-full tracking-wide">
+                                        FULL AKSES
+                                    </span>
+                                </div>
+
                                 <h3 class="text-[17px] sm:text-[19px] font-semibold text-[#1d1d1f] mb-0.5">{{ pkg.name }}</h3>
                                 <p class="text-[28px] sm:text-[36px] font-bold text-[#1d1d1f] tracking-tight my-1 sm:my-2">
                                     {{ formatCurrency(pkg.price).replace(',00', '') }}
@@ -154,9 +228,9 @@ const getFeatures = (isPremium) => {
 
                             <!-- Daftar Fitur -->
                             <div class="mt-4 sm:mt-5 mb-5 sm:mb-8 space-y-2.5 sm:space-y-3.5 border-t border-[#d2d2d7]/40 pt-4 sm:pt-6">
-                                <div v-for="(feature, index) in getFeatures(pkg.is_premium)" :key="index" class="flex items-start gap-2.5 sm:gap-3">
+                                <div v-for="(feature, index) in getFeatures(pkg)" :key="index" class="flex items-start gap-2.5 sm:gap-3">
                                     
-                                    <svg v-if="feature.included" xmlns="http://www.w3.org/2000/svg" class="w-[16px] h-[16px] sm:w-[18px] sm:h-[18px] text-[#0071e3] shrink-0 mt-0.5" viewBox="0 0 20 20" fill="currentColor">
+                                    <svg v-if="feature.included" xmlns="http://www.w3.org/2000/svg" class="w-[16px] h-[16px] sm:w-[18px] sm:h-[18px] shrink-0 mt-0.5" :class="pkg.is_full_free ? 'text-emerald-600' : 'text-[#0071e3]'" viewBox="0 0 20 20" fill="currentColor">
                                         <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clip-rule="evenodd" />
                                     </svg>
                                     <svg v-else xmlns="http://www.w3.org/2000/svg" class="w-[16px] h-[16px] sm:w-[18px] sm:h-[18px] text-[#d2d2d7] shrink-0 mt-0.5" viewBox="0 0 20 20" fill="currentColor">
@@ -172,8 +246,20 @@ const getFeatures = (isPremium) => {
                             <!-- Tombol Aksi Dinamis -->
                             <div class="mt-auto">
                                 
-                                <!-- JIKA PAKET PREMIUM -->
-                                <template v-if="pkg.is_premium">
+                                <!-- JIKA PAKET GRATIS FULL AKSES -> LANGSUNG KLAIM KE TAB MILIK SAYA -->
+                                <template v-if="pkg.is_full_free">
+                                    <button 
+                                        type="button" 
+                                        @click="claimFree" 
+                                        :disabled="claiming"
+                                        class="w-full inline-flex items-center justify-center py-2.5 px-4 rounded-full text-[13px] sm:text-[14px] font-medium transition-colors duration-200 bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-50"
+                                    >
+                                        {{ claiming ? 'Memproses...' : 'Lanjutkan Gratis' }}
+                                    </button>
+                                </template>
+
+                                <!-- JIKA PAKET PREMIUM / BERBAYAR -->
+                                <template v-else-if="pkg.is_premium">
                                     <Link v-if="hasPaid" :href="route('tryout.history.detail', tryout.id)" class="w-full inline-flex items-center justify-center py-2.5 px-4 rounded-full text-[13px] sm:text-[14px] font-medium transition-colors duration-200 bg-[#0071e3] text-white hover:bg-[#005bb5]">
                                         Mulai Ujian Premium
                                     </Link>
@@ -182,7 +268,7 @@ const getFeatures = (isPremium) => {
                                     </Link>
                                 </template>
 
-                                <!-- JIKA PAKET GRATIS -->
+                                <!-- JIKA PAKET GRATIS TERBATAS (FREEMIUM) -->
                                 <template v-else>
                                     <button v-if="hasPaid" disabled class="w-full py-2.5 px-4 rounded-full text-[13px] sm:text-[14px] font-medium bg-[#e8e8ed]/60 text-slate-400 cursor-not-allowed">
                                         Telah Memiliki Premium

@@ -5,7 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Tryout;
 use App\Models\Question;
 use App\Models\ExamSession;
-use App\Models\TryoutRegistration; // Tambahan Model Registrasi
+use App\Models\TryoutRegistration;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Illuminate\Support\Facades\DB;
@@ -41,19 +41,23 @@ class TryoutController extends Controller
     public function store(Request $request)
     {
         $validated = $request->validate([
-            'title' => 'required|string|max:255',
-            'duration' => 'required|integer|min:1', 
-            'description' => 'nullable|string',
-            'is_paid' => 'required|boolean',
-            'price' => 'required_if:is_paid,true|numeric|min:0',
-            'started_at' => 'nullable|date',
-            'end_date' => 'nullable|date',
-            'is_published' => 'boolean',
-            'published_at' => 'nullable|date',
+            'title'         => 'required|string|max:255',
+            'duration'      => 'required|integer|min:1', 
+            'description'   => 'nullable|string',
+            'type'          => 'nullable|in:free,freemium,paid,general',
+            'is_paid'       => 'required|boolean',
+            'price'         => 'required_if:is_paid,true|numeric|min:0',
+            'started_at'    => 'nullable|date',
+            'end_date'      => 'nullable|date',
+            'is_published'  => 'boolean',
+            'published_at'  => 'nullable|date',
         ]);
 
         if (!$validated['is_paid']) {
             $validated['price'] = 0;
+            $validated['type'] = 'free';
+        } elseif (empty($validated['type']) || $validated['type'] === 'general') {
+            $validated['type'] = 'freemium';
         }
 
         Tryout::create($validated);
@@ -63,19 +67,23 @@ class TryoutController extends Controller
     public function update(Request $request, Tryout $tryout)
     {
         $validated = $request->validate([
-            'title' => 'required|string|max:255',
-            'duration' => 'required|integer|min:1',
-            'description' => 'nullable|string',
-            'is_paid' => 'required|boolean',
-            'price' => 'required_if:is_paid,true|numeric|min:0',
-            'started_at' => 'nullable|date',
-            'end_date' => 'nullable|date',
-            'is_published' => 'boolean',
-            'published_at' => 'nullable|date',
+            'title'         => 'required|string|max:255',
+            'duration'      => 'required|integer|min:1',
+            'description'   => 'nullable|string',
+            'type'          => 'nullable|in:free,freemium,paid,general',
+            'is_paid'       => 'required|boolean',
+            'price'         => 'required_if:is_paid,true|numeric|min:0',
+            'started_at'    => 'nullable|date',
+            'end_date'      => 'nullable|date',
+            'is_published'  => 'boolean',
+            'published_at'  => 'nullable|date',
         ]);
 
         if (!$validated['is_paid']) {
             $validated['price'] = 0;
+            $validated['type'] = 'free';
+        } elseif (empty($validated['type']) || $validated['type'] === 'general') {
+            $validated['type'] = 'freemium';
         }
 
         $tryout->update($validated);
@@ -97,7 +105,8 @@ class TryoutController extends Controller
     {
         $user = auth()->user();
         $tryouts = Tryout::all()->map(function ($t) use ($user) {
-            $t->has_access = !$t->is_paid || $user->purchasedTryouts()->where('tryout_id', $t->id)->exists();
+            $isFree = ($t->type === 'free' || !$t->is_paid);
+            $t->has_access = $isFree || $user->purchasedTryouts()->where('tryout_id', $t->id)->exists();
             return $t;
         });
 
@@ -109,26 +118,76 @@ class TryoutController extends Controller
 
     public function show(Tryout $tryout) 
     {
+        $user = auth()->user();
+        $tryout->loadCount('questions');
+
+        $isFree = ($tryout->type === 'free' || !$tryout->is_paid);
+        $isPaidOnly = ($tryout->type === 'paid');
+
+        $hasPaid = $user
+            ? $user->purchasedTryouts()->where('tryout_id', $tryout->id)->exists()
+            : false;
+
+        $registration = $user
+            ? TryoutRegistration::where('user_id', $user->id)->where('tryout_id', $tryout->id)->latest()->first()
+            : null;
+
+        if ($isFree) {
+            $packages = [
+                [
+                    'id'         => 'free-full',
+                    'name'       => 'Gratis (Full Akses)',
+                    'price'      => 0,
+                    'is_premium' => false,
+                ],
+            ];
+        } elseif ($isPaidOnly) {
+            $packages = [
+                [
+                    'id'         => 'paid-only',
+                    'name'       => 'Akses Premium',
+                    'price'      => $tryout->price,
+                    'is_premium' => true,
+                ],
+            ];
+        } else {
+            $packages = [
+                [
+                    'id'         => 'freemium-free',
+                    'name'       => 'Gratis Terbatas',
+                    'price'      => 0,
+                    'is_premium' => false,
+                ],
+                [
+                    'id'         => 'freemium-paid',
+                    'name'       => 'Akses Premium',
+                    'price'      => $tryout->price,
+                    'is_premium' => true,
+                ],
+            ];
+        }
+
+        $now = now();
+        $isRegistrationClosed = ($tryout->registration_start_at && $now->lt($tryout->registration_start_at))
+            || ($tryout->registration_end_at && $now->gt($tryout->registration_end_at));
+
         return Inertia::render('User/Tryout/Show', [
-            'tryout' => $tryout->loadCount('questions')
+            'tryout'                 => $tryout,
+            'is_registration_closed' => $isRegistrationClosed,
+            'packages'               => $packages,
+            'registrationStatus'     => $registration?->status,
+            'hasPaid'                => $hasPaid,
         ]);
     }
 
     // =========================================================================
-    // FITUR BARU: PENDAFTARAN/UPLOAD PERSYARATAN (Nama Fungsi Baru)
+    // FITUR BARU: PENDAFTARAN/UPLOAD PERSYARATAN
     // =========================================================================
 
-    /**
-     * Menampilkan form upload persyaratan
-     */
-/**
-     * Menampilkan halaman upload syarat pendaftaran
-     */
     public function uploadSyarat(Tryout $tryout)
     {
         $now = now();
 
-        // Validasi: Pastikan masa pendaftaran masih sesuai
         if ($tryout->registration_start_at && $now->lt($tryout->registration_start_at)) {
             return redirect()->route('tryout.show', $tryout->id)
                 ->with('error', 'Pendaftaran untuk tryout ini belum dibuka.');
@@ -144,41 +203,34 @@ class TryoutController extends Controller
         ]);
     }
 
-    /**
-     * Memproses simpan gambar screenshot
-     */
     public function storeSyarat(Request $request, Tryout $tryout)
     {
         $request->validate([
-            'proof_follow' => 'required|image|mimes:jpg,jpeg,png|max:2048',
+            'proof_follow'  => 'required|image|mimes:jpg,jpeg,png|max:2048',
             'proof_comment' => 'required|image|mimes:jpg,jpeg,png|max:2048',
         ], [
-            'proof_follow.required' => 'Bukti follow Instagram wajib diunggah.',
-            'proof_follow.image' => 'Bukti follow harus berupa file gambar.',
-            'proof_follow.max' => 'Ukuran gambar bukti follow maksimal 2MB.',
+            'proof_follow.required'  => 'Bukti follow Instagram wajib diunggah.',
+            'proof_follow.image'     => 'Bukti follow harus berupa file gambar.',
+            'proof_follow.max'       => 'Ukuran gambar bukti follow maksimal 2MB.',
             'proof_comment.required' => 'Bukti komentar & tag teman wajib diunggah.',
-            'proof_comment.image' => 'Bukti komentar harus berupa file gambar.',
-            'proof_comment.max' => 'Ukuran gambar bukti komentar maksimal 2MB.',
+            'proof_comment.image'    => 'Bukti komentar harus berupa file gambar.',
+            'proof_comment.max'      => 'Ukuran gambar bukti komentar maksimal 2MB.',
         ]);
 
-        // Simpan file ke folder storage/app/public/proofs
         $followPath = $request->file('proof_follow')->store('proofs', 'public');
         $commentPath = $request->file('proof_comment')->store('proofs', 'public');
 
         TryoutRegistration::create([
-            'user_id' => auth()->id(),
-            'tryout_id' => $tryout->id,
-            'proof_follow' => $followPath,
+            'user_id'       => auth()->id(),
+            'tryout_id'     => $tryout->id,
+            'proof_follow'  => $followPath,
             'proof_comment' => $commentPath,
-            'status' => 'pending', // Default menunggu acc admin
+            'status'        => 'pending',
         ]);
 
         return redirect()->route('tryout.status-syarat', $tryout->id);
     }
 
-    /**
-     * Menampilkan halaman status (Menunggu/Disetujui)
-     */
     public function statusSyarat(Tryout $tryout)
     {
         $registration = TryoutRegistration::where('user_id', auth()->id())
@@ -198,27 +250,33 @@ class TryoutController extends Controller
 
     public function start(Tryout $tryout)
     {
-        $questions = Question::inRandomOrder()->get();
+        $questions = Question::where('tryout_id', $tryout->id)->inRandomOrder()->get();
+
+        if ($questions->isEmpty()) {
+            $questions = Question::inRandomOrder()->get();
+        }
 
         $session = ExamSession::create([
-            'user_id' => auth()->id(),
-            'tryout_id' => $tryout->id,
+            'user_id'    => auth()->id(),
+            'tryout_id'  => $tryout->id,
             'started_at' => now(),
-            'status' => 'ongoing'
+            'status'     => 'ongoing'
         ]);
 
         return Inertia::render('Tryout/ExamSheet', [
-            'tryout' => $tryout,
+            'tryout'    => $tryout,
             'questions' => $questions,
             'sessionId' => $session->id,
-            'duration' => $tryout->duration ?? $tryout->duration_minutes 
+            'duration'  => $tryout->duration ?? $tryout->duration_minutes 
         ]);
     }
 
     public function submit(Request $request, ExamSession $session)
     {
-        $answers = $request->answers; // JSON dari Vue: { question_id: 'a' }
-        $scoreTwk = 0; $scoreTiu = 0; $scoreTkp = 0;
+        $answers = $request->answers;
+        $scoreTwk = 0; 
+        $scoreTiu = 0; 
+        $scoreTkp = 0;
 
         foreach ($answers as $qId => $ans) {
             $question = Question::find($qId);
@@ -235,12 +293,12 @@ class TryoutController extends Controller
         }
 
         $session->update([
-            'score_twk' => $scoreTwk,
-            'score_tiu' => $scoreTiu,
-            'score_tkp' => $scoreTkp,
+            'score_twk'   => $scoreTwk,
+            'score_tiu'   => $scoreTiu,
+            'score_tkp'   => $scoreTkp,
             'score_total' => $scoreTwk + $scoreTiu + $scoreTkp,
-            'status' => 'completed',
-            'ended_at' => now()
+            'status'      => 'completed',
+            'ended_at'    => now()
         ]);
 
         return redirect()->route('tryout.results', $session->id);

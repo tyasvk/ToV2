@@ -120,7 +120,7 @@ class TryoutController extends Controller
      */
     private function hasPremiumAccess(Tryout $tryout)
     {
-        if ($tryout->type === 'free') {
+        if ($tryout->type === 'free' || !$tryout->is_paid) {
             return true;
         }
 
@@ -137,6 +137,54 @@ class TryoutController extends Controller
                       ->orWhereJsonContains('participants_data', $user->email);
             })
             ->exists();
+    }
+
+    /**
+     * Klaim langsung paket Tryout Gratis (Full Akses) agar masuk ke tab Milik Saya
+     */
+    public function claimFreeTryout(Tryout $tryout)
+    {
+        if ($tryout->type !== 'free' && $tryout->is_paid) {
+            return back()->with('error', 'Paket ini memerlukan verifikasi atau pembayaran.');
+        }
+
+        $now = now();
+        if ($tryout->registration_start_at && $now->lt($tryout->registration_start_at)) {
+            return back()->with('error', 'Pendaftaran untuk tryout ini belum dibuka.');
+        }
+        if ($tryout->registration_end_at && $now->gt($tryout->registration_end_at)) {
+            return back()->with('error', 'Pendaftaran untuk tryout ini telah ditutup.');
+        }
+
+        $user = auth()->user();
+
+        $alreadyOwned = Transaction::where('tryout_id', $tryout->id)
+            ->whereIn('status', ['paid', 'success'])
+            ->where(function ($q) use ($user) {
+                $q->where('user_id', $user->id)
+                  ->orWhereJsonContains('participants_data', $user->email);
+            })
+            ->exists();
+
+        if (!$alreadyOwned) {
+            Transaction::create([
+                'user_id'           => $user->id,
+                'tryout_id'         => $tryout->id,
+                'invoice_code'      => 'FREE-' . strtoupper(Str::random(10)),
+                'unit_price'        => 0,
+                'qty'               => 1,
+                'amount'            => 0,
+                'participants_data' => [$user->email],
+                'status'            => 'paid',
+                'metadata'          => [
+                    'note' => 'Klaim paket tryout gratis (full akses)'
+                ]
+            ]);
+        }
+
+        $redirectRoute = $tryout->category === 'skb' ? 'tryout.skb.index' : 'tryout.index';
+        return redirect()->route($redirectRoute, ['tab' => 'owned'])
+            ->with('success', 'Paket tryout gratis berhasil ditambahkan ke Milik Saya!');
     }
 
     /**
@@ -254,7 +302,7 @@ class TryoutController extends Controller
 
         $myTryouts->transform(function ($tryout) use ($userId, $userEmail, $isPremiumMember) {
             $hasPremium = false;
-            if ($isPremiumMember || $tryout->type === 'free') {
+            if ($isPremiumMember || $tryout->type === 'free' || !$tryout->is_paid) {
                 $hasPremium = true;
             } else {
                 $hasPremium = \App\Models\Transaction::where('tryout_id', $tryout->id)
@@ -269,7 +317,7 @@ class TryoutController extends Controller
             $maxAttempts = $hasPremium ? 3 : 1;
             if ($tryout->type === 'akbar') $maxAttempts = 1;
 
-            $tryout->user_access_type = $tryout->type === 'free' ? 'Gratis (Full Akses)' : ($hasPremium ? 'Premium' : 'Gratis');
+            $tryout->user_access_type = ($tryout->type === 'free' || !$tryout->is_paid) ? 'Gratis (Full Akses)' : ($hasPremium ? 'Premium' : 'Gratis');
             $tryout->max_attempts = $maxAttempts;
             $tryout->remaining_attempts = max(0, $maxAttempts - $tryout->attempts_count);
 
@@ -321,38 +369,73 @@ class TryoutController extends Controller
             ->latest()
             ->first();
 
-        $hasPaid = $this->hasPremiumAccess($tryout);
+        $isFree = ($tryout->type === 'free' || !$tryout->is_paid);
+        $isPaidOnly = ($tryout->type === 'paid');
 
-        $packages = [
-            [
-                'id' => 'gratis',
-                'name' => 'Gratis',
-                'price' => 0,
-                'description' => $tryout->type === 'free'
-                    ? 'Akses 3x pengerjaan, pembahasan lengkap, ranking, & sertifikat.'
-                    : 'Akses 1x pengerjaan tanpa pembahasan lengkap.',
-                'is_premium' => $tryout->type === 'free'
-            ],
-            [
-                'id' => 'premium',
-                'name' => 'Premium',
-                'price' => $tryout->price > 0 ? $tryout->price : 50000,
-                'description' => 'Akses 3x pengerjaan, pembahasan, ranking, & sertifikat.',
-                'is_premium' => true
-            ]
-        ];
+        $hasPaid = $user
+            ? Transaction::where('tryout_id', $tryout->id)
+                ->whereIn('status', ['paid', 'success'])
+                ->where(function ($q) use ($user) {
+                    $q->where('user_id', $user->id)
+                      ->orWhereJsonContains('participants_data', $user->email);
+                })
+                ->exists()
+            : false;
+
+        if ($isFree) {
+            $packages = [
+                [
+                    'id'          => 'gratis',
+                    'name'        => 'Gratis (Full Akses)',
+                    'price'       => 0,
+                    'description' => 'Akses 3x pengerjaan, pembahasan lengkap, ranking, & sertifikat.',
+                    'is_premium'  => false,
+                ],
+            ];
+        } elseif ($isPaidOnly) {
+            $packages = [
+                [
+                    'id'          => 'premium',
+                    'name'        => 'Akses Premium',
+                    'price'       => $tryout->price > 0 ? $tryout->price : 50000,
+                    'description' => 'Akses 3x pengerjaan, pembahasan, ranking, & sertifikat.',
+                    'is_premium'  => true,
+                ],
+            ];
+        } else {
+            $packages = [
+                [
+                    'id'          => 'gratis',
+                    'name'        => 'Gratis',
+                    'price'       => 0,
+                    'description' => 'Akses 1x pengerjaan tanpa pembahasan lengkap.',
+                    'is_premium'  => false,
+                ],
+                [
+                    'id'          => 'premium',
+                    'name'        => 'Premium',
+                    'price'       => $tryout->price > 0 ? $tryout->price : 50000,
+                    'description' => 'Akses 3x pengerjaan, pembahasan, ranking, & sertifikat.',
+                    'is_premium'  => true,
+                ],
+            ];
+        }
 
         return Inertia::render('User/Tryout/Show', [
-            'tryout' => $tryout->loadCount('questions'),
+            'tryout'                 => $tryout->loadCount('questions'),
             'is_registration_closed' => $isClosed,
-            'packages' => $packages,
-            'registrationStatus' => $registration ? $registration->status : null, 
-            'hasPaid' => $hasPaid,
+            'packages'               => $packages,
+            'registrationStatus'     => $registration ? $registration->status : null, 
+            'hasPaid'                => $hasPaid,
         ]);
     }
 
     public function uploadSyarat(Tryout $tryout)
     {
+        if ($tryout->type === 'free' || !$tryout->is_paid) {
+            return $this->claimFreeTryout($tryout);
+        }
+
         $now = now();
 
         if ($tryout->registration_start_at && $now->lt($tryout->registration_start_at)) {
@@ -593,7 +676,7 @@ class TryoutController extends Controller
 
         $tryouts->getCollection()->transform(function ($tryout) use ($userId, $userEmail, $isPremiumMember) {
             $hasPremium = false;
-            if ($isPremiumMember || $tryout->type === 'free') {
+            if ($isPremiumMember || $tryout->type === 'free' || !$tryout->is_paid) {
                 $hasPremium = true;
             } else {
                 $hasPremium = \App\Models\Transaction::where('tryout_id', $tryout->id)
@@ -610,7 +693,7 @@ class TryoutController extends Controller
                 $maxAttempts = 1;
             }
 
-            $tryout->user_access_type = $tryout->type === 'free' ? 'Gratis (Full Akses)' : ($hasPremium ? 'Premium' : 'Gratis');
+            $tryout->user_access_type = ($tryout->type === 'free' || !$tryout->is_paid) ? 'Gratis (Full Akses)' : ($hasPremium ? 'Premium' : 'Gratis');
             $tryout->max_attempts = $maxAttempts;
             $tryout->remaining_attempts = max(0, $maxAttempts - $tryout->attempts_count);
 

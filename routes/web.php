@@ -75,6 +75,12 @@ Route::middleware(['auth', 'verified', 'role:user'])->group(function () {
     // --- PENDAFTARAN TRYOUT ---
     Route::get('/tryout/{tryout}/register', [UserTryoutController::class, 'registerForm'])->name('tryout.register');
     Route::post('/tryout/{tryout}/register', [TryoutController::class, 'processRegistration'])->name('tryout.processRegistration');
+    Route::post('/tryout/{tryout}/claim-free', [UserTryoutController::class, 'claimFreeTryout'])->name('tryout.claim-free');
+    Route::post('/check-voucher-validity', [TryoutController::class, 'checkVoucher'])->name('voucher.check');
+
+    // --- PENDAFTARAN TRYOUT ---
+    Route::get('/tryout/{tryout}/register', [UserTryoutController::class, 'registerForm'])->name('tryout.register');
+    Route::post('/tryout/{tryout}/register', [TryoutController::class, 'processRegistration'])->name('tryout.processRegistration');
     Route::post('/check-voucher-validity', [TryoutController::class, 'checkVoucher'])->name('voucher.check');
     
     // === FITUR BARU: UPLOAD PERSYARATAN GRATIS ===
