@@ -454,15 +454,15 @@ class TryoutController extends Controller
     public function storeSyarat(Request $request, Tryout $tryout)
     {
         $request->validate([
-            'proof_follow' => 'required|image|mimes:jpg,jpeg,png|max:2048',
-            'proof_comment' => 'required|image|mimes:jpg,jpeg,png|max:2048',
+            'proof_follow' => 'required|image|mimes:jpg,jpeg,png|max:1024',
+            'proof_comment' => 'required|image|mimes:jpg,jpeg,png|max:1024',
         ], [
             'proof_follow.required' => 'Bukti follow Instagram wajib diunggah.',
             'proof_follow.image' => 'Bukti follow harus berupa file gambar.',
-            'proof_follow.max' => 'Ukuran gambar bukti follow maksimal 2MB.',
+            'proof_follow.max' => 'Ukuran gambar bukti follow maksimal 1MB.',
             'proof_comment.required' => 'Bukti komentar & tag teman wajib diunggah.',
             'proof_comment.image' => 'Bukti komentar harus berupa file gambar.',
-            'proof_comment.max' => 'Ukuran gambar bukti komentar maksimal 2MB.',
+            'proof_comment.max' => 'Ukuran gambar bukti komentar maksimal 1MB.',
         ]);
 
         $followPath = $request->file('proof_follow')->store('proofs', 'public');

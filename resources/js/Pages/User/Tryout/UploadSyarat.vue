@@ -15,10 +15,22 @@ const form = useForm({
 const followPreviewName = ref('');
 const commentPreviewName = ref('');
 
+const MAX_FILE_SIZE = 1 * 1024 * 1024; // 1MB
+
 const handleFileChange = (e, field) => {
     const file = e.target.files[0];
     if (!file) return;
-    
+
+    if (file.size > MAX_FILE_SIZE) {
+        form.setError(field, 'Ukuran file maksimal 1MB.');
+        e.target.value = '';
+        form[field] = null;
+        if (field === 'proof_follow') followPreviewName.value = '';
+        if (field === 'proof_comment') commentPreviewName.value = '';
+        return;
+    }
+
+    form.clearErrors(field);
     form[field] = file;
     if (field === 'proof_follow') followPreviewName.value = file.name;
     if (field === 'proof_comment') commentPreviewName.value = file.name;
@@ -37,7 +49,6 @@ const submit = () => {
     <AuthenticatedLayout>
         <div class="min-h-screen bg-transparent font-sans text-slate-700 pb-16 animate-in fade-in duration-500">
             
-            <!-- Padding dan margin disamakan dengan Show.vue / Result.vue (max-w-4xl, py-8, px-4/6/8) -->
             <main class="max-w-4xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-8 space-y-6">
                 
                 <!-- HEADER & KEMBALI -->
@@ -81,9 +92,12 @@ const submit = () => {
                                     <div class="w-10 h-10 rounded-full bg-white flex items-center justify-center shadow-sm shrink-0" :class="followPreviewName ? 'text-[#007AFF]' : 'text-slate-400'">
                                         <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" /></svg>
                                     </div>
-                                    <span class="text-[13px] truncate font-medium" :class="followPreviewName ? 'text-[#007AFF]' : 'text-slate-500'">
-                                        {{ followPreviewName || 'Pilih tangkapan layar...' }}
-                                    </span>
+                                    <div class="flex flex-col overflow-hidden">
+                                        <span class="text-[13px] truncate font-medium" :class="followPreviewName ? 'text-[#007AFF]' : 'text-slate-500'">
+                                            {{ followPreviewName || 'Pilih tangkapan layar...' }}
+                                        </span>
+                                        <span class="text-[11px] text-slate-400 font-medium">Format JPG/PNG, maksimal 1MB</span>
+                                    </div>
                                 </div>
                                 <span class="shrink-0 text-[12px] bg-white border border-slate-200 text-slate-700 px-4 py-1.5 rounded-full font-semibold shadow-sm ml-2">Browse</span>
                             </label>
@@ -113,9 +127,12 @@ const submit = () => {
                                     <div class="w-10 h-10 rounded-full bg-white flex items-center justify-center shadow-sm shrink-0" :class="commentPreviewName ? 'text-[#007AFF]' : 'text-slate-400'">
                                         <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" /></svg>
                                     </div>
-                                    <span class="text-[13px] truncate font-medium" :class="commentPreviewName ? 'text-[#007AFF]' : 'text-slate-500'">
-                                        {{ commentPreviewName || 'Pilih tangkapan layar...' }}
-                                    </span>
+                                    <div class="flex flex-col overflow-hidden">
+                                        <span class="text-[13px] truncate font-medium" :class="commentPreviewName ? 'text-[#007AFF]' : 'text-slate-500'">
+                                            {{ commentPreviewName || 'Pilih tangkapan layar...' }}
+                                        </span>
+                                        <span class="text-[11px] text-slate-400 font-medium">Format JPG/PNG, maksimal 1MB</span>
+                                    </div>
                                 </div>
                                 <span class="shrink-0 text-[12px] bg-white border border-slate-200 text-slate-700 px-4 py-1.5 rounded-full font-semibold shadow-sm ml-2">Browse</span>
                             </label>
@@ -141,9 +158,3 @@ const submit = () => {
         </div>
     </AuthenticatedLayout>
 </template>
-
-<style scoped>
-.animate-in {
-    animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
-}
-</style>
