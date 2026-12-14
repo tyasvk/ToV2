@@ -376,46 +376,149 @@ class TryoutManagerController extends Controller
 
         $tryout = Tryout::withCount('questions')->findOrFail($id);
         $amount = $request->amount;
-        $faker  = \Faker\Factory::create('id_ID');
+
+        $maleFirstNames = [
+            'Rayhan', 'Rafandra', 'Arka', 'Kenzie', 'Alaric', 'Zayn', 'Athalla', 'Keane', 'Rafa', 'Arsenio',
+            'Fabian', 'Keenan', 'Fathan', 'Zafran', 'Arkana', 'Azriel', 'Gavriel', 'Rafaeyza', 'Alby', 'Khalif',
+            'Malik', 'Rafka', 'Zidan', 'Akhtar', 'Alvaro', 'Cavin', 'Davian', 'Elvano', 'Fadhlan', 'Gibran',
+            'Haidar', 'Ibrahim', 'Javier', 'Kaivan', 'Lionel', 'Mahesa', 'Nizam', 'Ozil', 'Pradipta', 'Qaisar',
+            'Rasya', 'Shaka', 'Tristan', 'Uwais', 'Varo', 'Xander', 'Yazid', 'Zavier', 'Abimanyu', 'Adhitama',
+            'Aksara', 'Althaf', 'Arsakha', 'Banyu', 'Cakra', 'Danendra', 'Dirga', 'Eshan', 'Faiz', 'Hafizhan',
+            'Kalandra', 'Langit', 'Moreno', 'Narendra', 'Rafassya', 'Rakha', 'Rayyan', 'Sabian', 'Tariq', 'Valen',
+            'Yafie', 'Zayyan', 'Aldrich', 'Arvino', 'Bastian', 'Daren', 'Ezra', 'Fathir', 'Ghifari', 'Izzat',
+            'Juna', 'Kayden', 'Lintang', 'Mikail', 'Nabil', 'Qiano', 'Rehan', 'Syafiq', 'Tsaqif', 'Virza',
+            'Zulfan', 'Azzam', 'Ghazi', 'Athar', 'Arkan', 'Azka', 'Farel', 'Haikal', 'Raditya', 'Rifqi'
+        ];
+
+        $maleLastNames = [
+            'Alfarizqi', 'Maheswara', 'Pratama', 'Wijaya', 'Saputra', 'Kusuma', 'Ramadhan', 'Nugraha', 'Syahputra', 'Dirgantara',
+            'Pradipta', 'Baskara', 'Wibowo', 'Herlambang', 'Purnama', 'Permana', 'Santoso', 'Kurniawan', 'Firmansyah', 'Setiawan',
+            'Hidayat', 'Gunawan', 'Adhitama', 'Narendra', 'Mahardika', 'Erlangga', 'Bramantyo', 'Suryaputra', 'Dewantara', 'Daniswara',
+            'Yudhistira', 'Pangestu', 'Ardiansyah', 'Febriansyah', 'Octavian', 'Akbar', 'Rizqullah', 'Fadhlurrahman', 'Firdaus', 'Hakim',
+            'Maulana', 'Iskandar', 'Putra', 'Anggara', 'Prawira', 'Sanjaya', 'Perdana', 'Satria', 'Darmawan', 'Prakoso'
+        ];
+
+        $femaleFirstNames = [
+            'Aqila', 'Khanza', 'Kayyisa', 'Alesha', 'Almira', 'Mikayla', 'Qiana', 'Shakila', 'Adzkia', 'Clarissa',
+            'Davina', 'Freya', 'Ghina', 'Humaira', 'Inara', 'Jihan', 'Keyla', 'Livia', 'Maudy', 'Naura',
+            'Olivia', 'Queenza', 'Raisya', 'Syakira', 'Talita', 'Valerie', 'Zalfa', 'Zahira', 'Adiva', 'Alika',
+            'Amara', 'Anindya', 'Arsyila', 'Azalea', 'Calista', 'Chika', 'Danisha', 'Delisha', 'Eleanor', 'Fathiya',
+            'Felicia', 'Gendis', 'Giselle', 'Hafsah', 'Hana', 'Izzati', 'Jasmine', 'Kania', 'Keira', 'Kinanti',
+            'Kirana', 'Latisha', 'Lovina', 'Mahira', 'Marsha', 'Medina', 'Nadhira', 'Nafisah', 'Naira', 'Najwa',
+            'Nayla', 'Nesya', 'Qaireen', 'Queenara', 'Rania', 'Rara', 'Renata', 'Sabina', 'Safa', 'Salma',
+            'Samira', 'Savina', 'Sekar', 'Shafa', 'Shella', 'Sheryl', 'Syaquila', 'Tania', 'Tsabita', 'Vania',
+            'Velove', 'Yumna', 'Zafira', 'Zaskia', 'Zia', 'Zivanna', 'Ayla', 'Callia', 'Elina', 'Fara',
+            'Hilya', 'Kayla', 'Kiara', 'Luna', 'Meisya', 'Raisa', 'Nabila', 'Zahra', 'Syifa', 'Aurelia'
+        ];
+
+        $femaleLastNames = [
+            'Azzahra', 'Salsabila', 'Maharani', 'Putri', 'Ramadhani', 'Kusuma', 'Wijaya', 'Permata', 'Aulia', 'Khairunnisa',
+            'Nabila', 'Safitri', 'Cahyani', 'Prameswari', 'Kinanti', 'Larasati', 'Kirana', 'Rahmawati', 'Oktaviani', 'Anggraini',
+            'Wulandari', 'Kartika', 'Amalia', 'Pratiwi', 'Febrianti', 'Hapsari', 'Paramita', 'Damayanti', 'Puspitasari', 'Handayani',
+            'Lestari', 'Utami', 'Maulida', 'Syahputri', 'Fadilah', 'Natasya', 'Aprillia', 'Hasna', 'Putriani', 'Saraswati',
+            'Widyaningsih', 'Nuraini', 'Fitriani', 'Melati', 'Dewi', 'Sekarwangi', 'Puspa', 'Andriani', 'Purnamasari', 'Indriani'
+        ];
 
         $instansiPusat = [
-            'Kementerian Hukum dan Hak Asasi Manusia', 'Kementerian Keuangan',
-            'Kementerian Pendidikan, Kebudayaan, Riset, dan Teknologi', 'Kejaksaan Agung RI',
-            'Badan Intelijen Negara', 'Kementerian Kesehatan', 'Kementerian Agama',
-            'Kementerian Pertahanan', 'Kementerian Perhubungan', 'Badan Pusat Statistik',
-            'Badan Kepegawaian Negara', 'Kementerian Luar Negeri', 'Kementerian ATR/BPN',
-            'Kementerian Imigrasi dan Pemasyarakatan'
+            'Kementerian Imigrasi dan Pemasyarakatan',
+            'Kementerian Hukum',
+            'Kementerian Hak Asasi Manusia',
+            'Kementerian Keuangan',
+            'Kementerian Pendidikan Dasar dan Menengah',
+            'Kementerian Pendidikan Tinggi, Sains, dan Teknologi',
+            'Kejaksaan Agung Republik Indonesia',
+            'Mahkamah Agung Republik Indonesia',
+            'Badan Intelijen Negara',
+            'Kementerian Kesehatan',
+            'Kementerian Agama',
+            'Kementerian Pertahanan',
+            'Kementerian Perhubungan',
+            'Kementerian Komunikasi dan Digital',
+            'Kementerian Dalam Negeri',
+            'Kementerian Luar Negeri',
+            'Kementerian Agraria dan Tata Ruang / BPN',
+            'Kementerian Pekerjaan Umum',
+            'Kementerian Pertanian',
+            'Kementerian Sosial',
+            'Kementerian Ketenagakerjaan',
+            'Badan Pusat Statistik',
+            'Badan Kepegawaian Negara',
+            'Badan Pemeriksa Keuangan',
+            'Komisi Pemberantasan Korupsi',
+            'Badan Narkotika Nasional',
+            'Otorita Ibu Kota Nusantara'
         ];
 
         $instansiDaerah = [
-            'Pemerintah Provinsi Jawa Barat', 'Pemerintah Provinsi Jawa Tengah',
-            'Pemerintah Provinsi Jawa Timur', 'Pemerintah Provinsi DKI Jakarta',
-            'Pemerintah Kota Surabaya', 'Pemerintah Kabupaten Bogor', 'Pemerintah Kota Medan',
-            'Pemerintah Provinsi Banten', 'Pemerintah Provinsi Bali', 'Pemerintah Provinsi Sumatera Selatan'
+            'Pemerintah Provinsi DKI Jakarta',
+            'Pemerintah Provinsi Jawa Barat',
+            'Pemerintah Provinsi Jawa Tengah',
+            'Pemerintah Provinsi Jawa Timur',
+            'Pemerintah Provinsi Banten',
+            'Pemerintah Provinsi DI Yogyakarta',
+            'Pemerintah Provinsi Sumatera Selatan',
+            'Pemerintah Provinsi Sumatera Utara',
+            'Pemerintah Provinsi Sumatera Barat',
+            'Pemerintah Provinsi Riau',
+            'Pemerintah Provinsi Lampung',
+            'Pemerintah Provinsi Bali',
+            'Pemerintah Provinsi Kalimantan Timur',
+            'Pemerintah Provinsi Sulawesi Selatan',
+            'Pemerintah Kota Palembang',
+            'Pemerintah Kota Surabaya',
+            'Pemerintah Kota Bandung',
+            'Pemerintah Kota Medan',
+            'Pemerintah Kota Makassar',
+            'Pemerintah Kabupaten Bogor'
         ];
 
-        $provinsiList  = ['11', '12', '13', '16', '31', '32', '33', '34', '35', '51', '73'];
+        $provinsiList  = [
+            '11', '12', '13', '14', '15', '16', '17', '18', '19', '21',
+            '31', '32', '33', '34', '35', '36', '51', '52', '53',
+            '61', '62', '63', '64', '65', '71', '72', '73', '74', '75', '76',
+            '81', '82', '91', '92'
+        ];
         $dummyPassword = bcrypt('dummy_bot_password');
 
         $pgTwk = ExamAttempt::PASSING_GRADE_TWK ?? 65;
         $pgTiu = ExamAttempt::PASSING_GRADE_TIU ?? 80;
         $pgTkp = ExamAttempt::PASSING_GRADE_TKP ?? 166;
 
-        DB::transaction(function () use ($amount, $faker, $tryout, $instansiPusat, $instansiDaerah, $provinsiList, $dummyPassword, $pgTwk, $pgTiu, $pgTkp) {
+        DB::transaction(function () use (
+            $amount, $tryout, $maleFirstNames, $maleLastNames, $femaleFirstNames, $femaleLastNames,
+            $instansiPusat, $instansiDaerah, $provinsiList, $dummyPassword, $pgTwk, $pgTiu, $pgTkp
+        ) {
             $maxQuestions = $tryout->questions_count > 0 ? $tryout->questions_count : 100;
+            $usedNames    = [];
 
             for ($i = 0; $i < $amount; $i++) {
-                $isPusat = rand(1, 100) <= 75;
+                do {
+                    $isMale = (bool) random_int(0, 1);
+
+                    if ($isMale) {
+                        $firstName = $maleFirstNames[array_rand($maleFirstNames)];
+                        $lastName  = $maleLastNames[array_rand($maleLastNames)];
+                    } else {
+                        $firstName = $femaleFirstNames[array_rand($femaleFirstNames)];
+                        $lastName  = $femaleLastNames[array_rand($femaleLastNames)];
+                    }
+
+                    $fullName = "{$firstName} {$lastName}";
+                } while (isset($usedNames[$fullName]));
+
+                $usedNames[$fullName] = true;
+
+                $isPusat = random_int(1, 100) <= 75;
                 $assignedInstansi = $isPusat
-                    ? $faker->randomElement($instansiPusat)
-                    : $faker->randomElement($instansiDaerah);
+                    ? $instansiPusat[array_rand($instansiPusat)]
+                    : $instansiDaerah[array_rand($instansiDaerah)];
 
                 $user = User::create([
-                    'name'              => $faker->name(),
+                    'name'              => $fullName,
                     'email'             => 'bot_' . Str::random(8) . '@cpnsnusantara.dummy',
                     'password'          => $dummyPassword,
                     'agency_name'       => $assignedInstansi,
-                    'province_code'     => $faker->randomElement($provinsiList),
+                    'province_code'     => $provinsiList[array_rand($provinsiList)],
                     'email_verified_at' => now(),
                 ]);
 
@@ -424,16 +527,16 @@ class TryoutManagerController extends Controller
                     $tiu = 0;
                     $tkp = 0;
 
-                    $minCorrect = max(10, (int) floor($maxQuestions * 0.30));
-                    $maxCorrect = max($minCorrect + 5, (int) floor($maxQuestions * 0.90));
-                    $correctCount = $faker->numberBetween($minCorrect, $maxCorrect);
+                    $minCorrect   = max(10, (int) floor($maxQuestions * 0.30));
+                    $maxCorrect   = max($minCorrect + 5, (int) floor($maxQuestions * 0.90));
+                    $correctCount = random_int($minCorrect, $maxCorrect);
 
                     $total    = $correctCount * 5;
                     $isPassed = true;
                 } else {
-                    $twk      = $faker->numberBetween(10, 27) * 5; 
-                    $tiu      = $faker->numberBetween(12, 31) * 5; 
-                    $tkp      = $faker->numberBetween(130, 210);
+                    $twk      = random_int(10, 27) * 5;
+                    $tiu      = random_int(12, 31) * 5;
+                    $tkp      = random_int(130, 210);
                     $total    = $twk + $tiu + $tkp;
                     $isPassed = ($twk >= $pgTwk && $tiu >= $pgTiu && $tkp >= $pgTkp);
                 }
@@ -447,7 +550,7 @@ class TryoutManagerController extends Controller
                     'total_score'  => $total,
                     'is_passed'    => $isPassed,
                     'answers'      => [],
-                    'completed_at' => now()->subMinutes(rand(1, 10000)),
+                    'completed_at' => now()->subMinutes(random_int(1, 10000)),
                 ]);
             }
         });
