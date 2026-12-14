@@ -387,15 +387,50 @@ class TryoutManagerController extends Controller
             'Kalandra', 'Langit', 'Moreno', 'Narendra', 'Rafassya', 'Rakha', 'Rayyan', 'Sabian', 'Tariq', 'Valen',
             'Yafie', 'Zayyan', 'Aldrich', 'Arvino', 'Bastian', 'Daren', 'Ezra', 'Fathir', 'Ghifari', 'Izzat',
             'Juna', 'Kayden', 'Lintang', 'Mikail', 'Nabil', 'Qiano', 'Rehan', 'Syafiq', 'Tsaqif', 'Virza',
-            'Zulfan', 'Azzam', 'Ghazi', 'Athar', 'Arkan', 'Azka', 'Farel', 'Haikal', 'Raditya', 'Rifqi'
+            'Zulfan', 'Azzam', 'Ghazi', 'Athar', 'Arkan', 'Azka', 'Farel', 'Haikal', 'Raditya', 'Rifqi',
+            'Naufal', 'Daffa', 'Bagas', 'Farhan', 'Gilang', 'Reyhan', 'Arya', 'Ilham', 'Rizky', 'Dimas',
+            'Kevin', 'Aditya', 'Fikri', 'Zaki', 'Hafizh', 'Rangga', 'Satria', 'Galih', 'Iqbal', 'Wildan'
         ];
 
+        $maleMiddleNames = [
+            'Alfarizi', 'Maulana', 'Putra', 'Rizky', 'Aditya', 'Pratama', 'Akbar', 'Fadhil', 'Hafiz', 'Naufal',
+            'Zaki', 'Daffa', 'Rafi', 'Bagas', 'Farhan', 'Gilang', 'Arya', 'Ilham', 'Dimas', 'Fikri',
+            'Rangga', 'Satria', 'Yoga', 'Bima', 'Fahmi', 'Galih', 'Taufik', 'Iqbal', 'Irfan', 'Hilmi',
+            'Lukman', 'Faisal', 'Ridho', 'Yusuf', 'Wahyu', 'Agung', 'Reza', 'Alvin', 'Evan', 'Bintang',
+            'Gavin', 'Jason', 'Leon', 'Rafael', 'Reynaldi', 'Azzam', 'Syahrul', 'Zulfikar', 'Khairul', 'Fadli',
+            'Hanif', 'Raihan', 'Ghazi', 'Athar', 'Arkan', 'Azka', 'Danis', 'Elang', 'Farel', 'Gibran',
+            'Haikal', 'Ihsan', 'Kresna', 'Lutfi', 'Noval', 'Panji', 'Raditya', 'Rifqi', 'Salman', 'Wildan',
+            'Keenan', 'Zafran', 'Alvaro', 'Javier', 'Nizam', 'Rasya', 'Tristan', 'Yazid', 'Zavier', 'Eshan'
+        ];
+
+        // 260 nama belakang laki-laki unik (tidak ada yang sama dengan daftar perempuan)
         $maleLastNames = [
             'Alfarizqi', 'Maheswara', 'Pratama', 'Wijaya', 'Saputra', 'Kusuma', 'Ramadhan', 'Nugraha', 'Syahputra', 'Dirgantara',
             'Pradipta', 'Baskara', 'Wibowo', 'Herlambang', 'Purnama', 'Permana', 'Santoso', 'Kurniawan', 'Firmansyah', 'Setiawan',
             'Hidayat', 'Gunawan', 'Adhitama', 'Narendra', 'Mahardika', 'Erlangga', 'Bramantyo', 'Suryaputra', 'Dewantara', 'Daniswara',
             'Yudhistira', 'Pangestu', 'Ardiansyah', 'Febriansyah', 'Octavian', 'Akbar', 'Rizqullah', 'Fadhlurrahman', 'Firdaus', 'Hakim',
-            'Maulana', 'Iskandar', 'Putra', 'Anggara', 'Prawira', 'Sanjaya', 'Perdana', 'Satria', 'Darmawan', 'Prakoso'
+            'Maulana', 'Iskandar', 'Putra', 'Anggara', 'Prawira', 'Sanjaya', 'Perdana', 'Satria', 'Darmawan', 'Prakoso',
+            'Abipraya', 'Adibrata', 'Adiguna', 'Adinata', 'Adiputra', 'Aditya', 'Adiwijaya', 'Afriansyah', 'Agustian', 'Alamsyah',
+            'Aldiansyah', 'Alfiansyah', 'Alghifari', 'Alifian', 'Alamsah', 'Amrullah', 'Andika', 'Andriansyah', 'Anugrah', 'Apriansyah',
+            'Ardhana', 'Ardianto', 'Arifin', 'Aritonang', 'Armansyah', 'Arsya', 'Aryaputra', 'Assegaf', 'Athaillah', 'Atmaja',
+            'Atmajaya', 'Azhari', 'Aziz', 'Bachtiar', 'Bagaskara', 'Baharuddin', 'Baihaqi', 'Bakti', 'Bambang', 'Banjarnahor',
+            'Barus', 'Basuki', 'Batubara', 'Bayuaji', 'Bhaskara', 'Bimasakti', 'Bintoro', 'Budiman', 'Budiyanto', 'Cahyadi',
+            'Cahyo', 'Cakrawala', 'Chairul', 'Damanik', 'Damara', 'Dananjaya', 'Darma', 'Darmadi', 'Darmanto', 'Darnawan',
+            'Darussalam', 'Desmond', 'Devandra', 'Dharma', 'Dharmawan', 'Dimas', 'Dinata', 'Diputra', 'Djaja', 'Djojonegoro',
+            'Dwiputra', 'Effendi', 'Ekayana', 'Elang', 'Emirsyah', 'Endrawan', 'Erawan', 'Fadhil', 'Fadillah', 'Fahlevi',
+            'Fahrezi', 'Fajar', 'Fajri', 'Fakhri', 'Falah', 'Farid', 'Faruq', 'Fathoni', 'Fauzan', 'Fauzi',
+            'Febrian', 'Ferdiansyah', 'Fikri', 'Firdausi', 'Fitrianto', 'Gani', 'Ginting', 'Gozali', 'Gultom', 'Gunadi',
+            'Gunanjar', 'Habibi', 'Hadi', 'Hadiningrat', 'Hadiwijaya', 'Hafidz', 'Halim', 'Hamzah', 'Handoko', 'Hanafi',
+            'Harahap', 'Hardiansyah', 'Hardianto', 'Hariyanto', 'Hartanto', 'Hartono', 'Haryadi', 'Haryanto', 'Hasan', 'Hasibuan',
+            'Hasyim', 'Hendrawan', 'Hendri', 'Hermawan', 'Hernawan', 'Hidayatullah', 'Himawan', 'Husain', 'Hutabarat', 'Hutagalung',
+            'Hutapea', 'Ibrahim', 'Ikhsan', 'Ilham', 'Imam', 'Indra', 'Indrawan', 'Irawan', 'Irfan', 'Irwansyah',
+            'Ismail', 'Isnaini', 'Izzuddin', 'Jaelani', 'Jatmiko', 'Jaya', 'Jayadi', 'Johan', 'Junaedi', 'Junaidi',
+            'Kamil', 'Kardiansyah', 'Khairullah', 'Kholik', 'Kosasih', 'Kresna', 'Kristianto', 'Kurnia', 'Kurniadi', 'Kusnadi',
+            'Kusumawardana', 'Laksmana', 'Laksono', 'Latief', 'Lesmana', 'Lestarianto', 'Limbong', 'Lubis', 'Lumbantobing', 'Mahfud',
+            'Mangkunegara', 'Manullang', 'Manurung', 'Mardiansyah', 'Marpaung', 'Martadinata', 'Miftah', 'Mubarok', 'Muchtar', 'Muhaimin',
+            'Muhammad', 'Mulyadi', 'Mulyana', 'Munandar', 'Mustofa', 'Muzakki', 'Nababan', 'Nadapdap', 'Nainggolan', 'Nasution',
+            'Natawijaya', 'Negara', 'Nugroho', 'Nurdin', 'Nurhadi', 'Nuryanto', 'Oktavianus', 'Pambudi', 'Panjaitan', 'Parapat',
+            'Pardede', 'Pasaribu', 'Patria', 'Perkasa', 'Permadi', 'Pohan', 'Pramudya', 'Pranata', 'Prasetyo', 'Prayoga'
         ];
 
         $femaleFirstNames = [
@@ -408,15 +443,50 @@ class TryoutManagerController extends Controller
             'Nayla', 'Nesya', 'Qaireen', 'Queenara', 'Rania', 'Rara', 'Renata', 'Sabina', 'Safa', 'Salma',
             'Samira', 'Savina', 'Sekar', 'Shafa', 'Shella', 'Sheryl', 'Syaquila', 'Tania', 'Tsabita', 'Vania',
             'Velove', 'Yumna', 'Zafira', 'Zaskia', 'Zia', 'Zivanna', 'Ayla', 'Callia', 'Elina', 'Fara',
-            'Hilya', 'Kayla', 'Kiara', 'Luna', 'Meisya', 'Raisa', 'Nabila', 'Zahra', 'Syifa', 'Aurelia'
+            'Hilya', 'Kayla', 'Kiara', 'Luna', 'Meisya', 'Raisa', 'Nabila', 'Zahra', 'Syifa', 'Aurelia',
+            'Keisha', 'Nadya', 'Aulia', 'Khairunnisa', 'Tiara', 'Alyssa', 'Dinda', 'Anisa', 'Salsabila', 'Cintya',
+            'Intan', 'Firda', 'Shafira', 'Adinda', 'Mutia', 'Rahma', 'Safira', 'Aisyah', 'Tasya', 'Thalita'
         ];
 
+        $femaleMiddleNames = [
+            'Aulia', 'Zahra', 'Syifa', 'Nabila', 'Putri', 'Ayu', 'Intan', 'Cahya', 'Dinda', 'Anisa',
+            'Tiara', 'Sekar', 'Rani', 'Maya', 'Firda', 'Shafira', 'Adinda', 'Mutia', 'Rahma', 'Safira',
+            'Aisyah', 'Nurul', 'Dewi', 'Fitri', 'Indah', 'Wulan', 'Dian', 'Tari', 'Gita', 'Melati',
+            'Citra', 'Bunga', 'Laras', 'Amanda', 'Audrey', 'Bianca', 'Carissa', 'Celine', 'Devina', 'Elena',
+            'Felicia', 'Gisella', 'Hanna', 'Irene', 'Jessica', 'Karin', 'Kayla', 'Kirana', 'Laila', 'Marsha',
+            'Michelle', 'Monica', 'Nadine', 'Naomi', 'Natasha', 'Olivia', 'Rachel', 'Raisa', 'Regina', 'Renata',
+            'Sabrina', 'Sherina', 'Sonia', 'Tasya', 'Thalita', 'Vanessa', 'Vania', 'Widya', 'Yasmin', 'Zaskia',
+            'Khanza', 'Alesha', 'Almira', 'Mikayla', 'Clarissa', 'Davina', 'Humaira', 'Inara', 'Naura', 'Rania'
+        ];
+
+        // 260 nama belakang perempuan unik (100% berbeda dengan daftar laki-laki, total 520 marga/nama belakang unik)
         $femaleLastNames = [
-            'Azzahra', 'Salsabila', 'Maharani', 'Putri', 'Ramadhani', 'Kusuma', 'Wijaya', 'Permata', 'Aulia', 'Khairunnisa',
-            'Nabila', 'Safitri', 'Cahyani', 'Prameswari', 'Kinanti', 'Larasati', 'Kirana', 'Rahmawati', 'Oktaviani', 'Anggraini',
+            'Azzahra', 'Salsabila', 'Maharani', 'Putri', 'Ramadhani', 'Kusumawardhani', 'Wijayanti', 'Permatasari', 'Auliani', 'Khairunnisa',
+            'Nabilah', 'Safitri', 'Cahyani', 'Prameswari', 'Kinanti', 'Larasati', 'Kirana', 'Rahmawati', 'Oktaviani', 'Anggraini',
             'Wulandari', 'Kartika', 'Amalia', 'Pratiwi', 'Febrianti', 'Hapsari', 'Paramita', 'Damayanti', 'Puspitasari', 'Handayani',
-            'Lestari', 'Utami', 'Maulida', 'Syahputri', 'Fadilah', 'Natasya', 'Aprillia', 'Hasna', 'Putriani', 'Saraswati',
-            'Widyaningsih', 'Nuraini', 'Fitriani', 'Melati', 'Dewi', 'Sekarwangi', 'Puspa', 'Andriani', 'Purnamasari', 'Indriani'
+            'Lestari', 'Utami', 'Maulidya', 'Syahputri', 'Fadilah', 'Natasya', 'Aprillia', 'Hasna', 'Putriani', 'Saraswati',
+            'Widyaningsih', 'Nuraini', 'Fitriani', 'Melati', 'Dewi', 'Sekarwangi', 'Puspa', 'Andriani', 'Purnamasari', 'Indriani',
+            'Adelia', 'Adinda', 'Adira', 'Adisty', 'Adriana', 'Afifah', 'Agustina', 'Aini', 'Aisyah', 'Ajeng',
+            'Alawiyah', 'Alda', 'Alifah', 'Aliya', 'Almira', 'Alvina', 'Amalina', 'Amanda', 'Amelia', 'Ananda',
+            'Anastasia', 'Andini', 'Anggita', 'Anindita', 'Anisa', 'Anita', 'Annisa', 'Aprilia', 'Ardelia', 'Ariani',
+            'Arini', 'Arista', 'Arum', 'Aryanti', 'Asih', 'Asmara', 'Astuti', 'Athaya', 'Audrey', 'Aurelia',
+            'Ayuningtyas', 'Azalia', 'Azizah', 'Beby', 'Bella', 'Belinda', 'Berliana', 'Bianca', 'Bintang', 'Brigita',
+            'Cahyaningrum', 'Calista', 'Camila', 'Cantika', 'Carissa', 'Celine', 'Chairunnisa', 'Chantika', 'Chelsea', 'Clarissa',
+            'Claudia', 'Cynthia', 'Dalilah', 'Danastri', 'Dania', 'Dara', 'Davina', 'Dea', 'Debora', 'Delia',
+            'Delima', 'Desi', 'Deswita', 'Devina', 'Diah', 'Dian', 'Diana', 'Dina', 'Dinda', 'Dini',
+            'Dita', 'Dwi', 'Dwiyanti', 'Eka', 'Ekawati', 'Elena', 'Elisa', 'Eliza', 'Elizabeth', 'Ella',
+            'Ellena', 'Elma', 'Elsa', 'Elvira', 'Emilia', 'Endah', 'Endang', 'Erika', 'Erlina', 'Erna',
+            'Ernawati', 'Esti', 'Eva', 'Evelyn', 'Fadhila', 'Fahira', 'Fajriah', 'Fanny', 'Farah', 'Farida',
+            'Fatimah', 'Fauziah', 'Febriana', 'Felicia', 'Feni', 'Fika', 'Fina', 'Fiona', 'Firda', 'Fitria',
+            'Fransiska', 'Freya', 'Gabriella', 'Galuh', 'Gendis', 'Ghina', 'Gina', 'Gisella', 'Gita', 'Grace',
+            'Hafizah', 'Halimah', 'Hana', 'Hanifah', 'Hanna', 'Hardiyanti', 'Hariyanti', 'Hartati', 'Haryanti', 'Hasanah',
+            'Hayati', 'Helga', 'Hilda', 'Humaira', 'Husna', 'Ida', 'Ika', 'Inayah', 'Indah', 'Indira',
+            'Indrawati', 'Intan', 'Ira', 'Irene', 'Irma', 'Irna', 'Isabella', 'Isma', 'Isnawati', 'Istiqomah',
+            'Ivana', 'Jasmine', 'Jelita', 'Jessica', 'Jihan', 'Julia', 'Juliana', 'Juniarti', 'Kamila', 'Kania',
+            'Karina', 'Kartini', 'Kayla', 'Keisha', 'Kemala', 'Keyla', 'Khadijah', 'Khalisa', 'Khanza', 'Kinar',
+            'Kurniawati', 'Kusumawati', 'Laila', 'Lailatul', 'Laras', 'Latifah', 'Laura', 'Lidya', 'Lilis', 'Lina',
+            'Linda', 'Listiani', 'Livia', 'Lucia', 'Lulu', 'Luthfiyah', 'Maimunah', 'Maisarah', 'Malika', 'Mardiana',
+            'Maria', 'Marlina', 'Marsha', 'Maulida', 'Maya', 'Meilani', 'Melani', 'Melinda', 'Mila', 'Monica'
         ];
 
         $instansiPusat = [
@@ -485,28 +555,64 @@ class TryoutManagerController extends Controller
         $pgTkp = ExamAttempt::PASSING_GRADE_TKP ?? 166;
 
         DB::transaction(function () use (
-            $amount, $tryout, $maleFirstNames, $maleLastNames, $femaleFirstNames, $femaleLastNames,
+            $amount, $tryout,
+            $maleFirstNames, $maleMiddleNames, $maleLastNames,
+            $femaleFirstNames, $femaleMiddleNames, $femaleLastNames,
             $instansiPusat, $instansiDaerah, $provinsiList, $dummyPassword, $pgTwk, $pgTiu, $pgTkp
         ) {
             $maxQuestions = $tryout->questions_count > 0 ? $tryout->questions_count : 100;
-            $usedNames    = [];
+
+            // Acak daftar nama belakang dan ambil satu per satu (pop) agar dijamin 100% tidak ada nama belakang kembar dalam 1 eksekusi
+            $availableMaleLastNames   = array_values(array_unique($maleLastNames));
+            $availableFemaleLastNames = array_values(array_unique($femaleLastNames));
+            shuffle($availableMaleLastNames);
+            shuffle($availableFemaleLastNames);
+
+            $usedFullNames = [];
 
             for ($i = 0; $i < $amount; $i++) {
+                $isMale = (bool) random_int(0, 1);
+
+                // Jika stok nama belakang salah satu gender habis (misal batch mendekati 500), alihkan ke gender satunya
+                if ($isMale && empty($availableMaleLastNames)) {
+                    $isMale = false;
+                } elseif (!$isMale && empty($availableFemaleLastNames)) {
+                    $isMale = true;
+                }
+
+                $lastName = $isMale
+                    ? array_pop($availableMaleLastNames)
+                    : array_pop($availableFemaleLastNames);
+
                 do {
-                    $isMale = (bool) random_int(0, 1);
+                    $useThreeWords = (bool) random_int(0, 1);
 
                     if ($isMale) {
                         $firstName = $maleFirstNames[array_rand($maleFirstNames)];
-                        $lastName  = $maleLastNames[array_rand($maleLastNames)];
+                        if ($useThreeWords) {
+                            $middleName = $maleMiddleNames[array_rand($maleMiddleNames)];
+                            while ($middleName === $firstName || $middleName === $lastName) {
+                                $middleName = $maleMiddleNames[array_rand($maleMiddleNames)];
+                            }
+                            $fullName = "{$firstName} {$middleName} {$lastName}";
+                        } else {
+                            $fullName = "{$firstName} {$lastName}";
+                        }
                     } else {
                         $firstName = $femaleFirstNames[array_rand($femaleFirstNames)];
-                        $lastName  = $femaleLastNames[array_rand($femaleLastNames)];
+                        if ($useThreeWords) {
+                            $middleName = $femaleMiddleNames[array_rand($femaleMiddleNames)];
+                            while ($middleName === $firstName || $middleName === $lastName) {
+                                $middleName = $femaleMiddleNames[array_rand($femaleMiddleNames)];
+                            }
+                            $fullName = "{$firstName} {$middleName} {$lastName}";
+                        } else {
+                            $fullName = "{$firstName} {$lastName}";
+                        }
                     }
+                } while (isset($usedFullNames[$fullName]));
 
-                    $fullName = "{$firstName} {$lastName}";
-                } while (isset($usedNames[$fullName]));
-
-                $usedNames[$fullName] = true;
+                $usedFullNames[$fullName] = true;
 
                 $isPusat = random_int(1, 100) <= 75;
                 $assignedInstansi = $isPusat
@@ -612,7 +718,10 @@ class TryoutManagerController extends Controller
             $attemptsPaginated->count(),
             $perPage,
             $currentPage,
-            ['path' => $request->url(), 'query' => $request->query()]
+            [
+                'path'  => '/' . ltrim($request->path(), '/'),
+                'query' => $request->query(),
+            ]
         );
 
         $results->getCollection()->transform(function ($a, $key) use ($currentPage, $perPage, $tryout, $pgTwk, $pgTiu, $pgTkp) {
