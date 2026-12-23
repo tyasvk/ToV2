@@ -118,6 +118,42 @@ const formatOnlyDate = (dateString) => {
     }).format(date);
 };
 
+const formatRupiah = (amount) => {
+    const value = Number(amount || 0);
+    return 'Rp ' + new Intl.NumberFormat('id-ID', {
+        maximumFractionDigits: 0
+    }).format(value);
+};
+
+const getTryoutButtonInfo = (tryout) => {
+    const type = String(tryout?.type ?? '').trim().toLowerCase();
+    const isPaid = tryout?.is_paid === true || Number(tryout?.is_paid) === 1;
+    const price = Number(tryout?.price ?? 0);
+
+    // 1. Sama dengan: $isFree = ($tryout->type === 'free' || !$tryout->is_paid)
+    if (type === 'free' || !isPaid) {
+        return {
+            label: 'Gratis',
+            badgeClass: 'bg-emerald-100 text-emerald-800',
+        };
+    }
+
+    // 2. Sama dengan: $isPaidOnly = ($tryout->type === 'paid')
+    if (type === 'paid') {
+        const finalPrice = price > 0 ? price : 50000;
+        return {
+            label: formatRupiah(finalPrice),
+            badgeClass: 'bg-white text-[#0062CC]',
+        };
+    }
+
+    // 3. Selain itu ('freemium', 'general', null, dll. dengan is_paid = true)
+    return {
+        label: 'Freemium',
+        badgeClass: 'bg-amber-100 text-amber-800',
+    };
+};
+
 // --- 4. AKSI KLAIM ---
 const claimTryout = (tryoutId) => {
     isClaiming.value = tryoutId;
@@ -235,8 +271,14 @@ const claimTryout = (tryoutId) => {
                                 <!-- Jika Member Gratis Biasa -->
                                 <template v-else>
                                     <Link :href="route('tryout.show', tryout.id)" 
-                                          class="w-[95%] md:w-[90%] py-2 bg-[#007AFF] hover:bg-[#0062CC] text-white rounded-full text-[12px] font-semibold transition-colors active:scale-95 text-center shadow-sm">
-                                        Daftar
+                                          class="w-[95%] md:w-[90%] py-2 px-3 bg-[#007AFF] hover:bg-[#0062CC] text-white rounded-full text-[12px] font-semibold transition-colors active:scale-95 text-center shadow-sm inline-flex items-center justify-center gap-1.5 whitespace-nowrap">
+                                        <span>Daftar</span>
+                                        <span 
+                                            class="px-2 py-0.5 rounded-full text-[10px] font-bold leading-none tracking-wide"
+                                            :class="getTryoutButtonInfo(tryout).badgeClass"
+                                        >
+                                            {{ getTryoutButtonInfo(tryout).label }}
+                                        </span>
                                     </Link>
                                 </template>
                             </div>
